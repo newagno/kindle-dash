@@ -51,7 +51,7 @@ function renderDiag() {
   const ua = typeof navigator !== 'undefined' ? String(navigator.userAgent || '').slice(0, 72) : '';
   const head =
     `Apps Script: ${hasUrl ? 'ПІДКЛЮЧЕНО' : 'НЕ ЗАДАНО (порожній URL)'}\n` +
-    `Режим: ES5 bundle v8 · ${ua}`;
+    `Режим: ES5 bundle v9 · ${ua}`;
   box.textContent = diagLog.length > 0 ? `${head}\n${diagLog.join('\n')}` : head;
 }
 
@@ -681,16 +681,27 @@ function refreshAll() {
       )
       .then((bundle) => {
         if (bundle) {
-          return track('F&G/BTC.D', fetchSentimentOnly(), (s) => {
-            const prevSnap = storage.getCache('crypto');
-            const prev = (prevSnap && prevSnap.data) || {};
-            storage.setCache('crypto', {
-              ...prev,
-              fearGreedToday: s.fearGreedToday !== null ? s.fearGreedToday : (prev.fearGreedToday !== undefined ? prev.fearGreedToday : null),
-              fearGreedYesterday: s.fearGreedYesterday !== null ? s.fearGreedYesterday : (prev.fearGreedYesterday !== undefined ? prev.fearGreedYesterday : null),
-              btcDominance: s.btcDominance !== null ? s.btcDominance : (prev.btcDominance !== undefined ? prev.btcDominance : null),
+          const hasCoins = Boolean(bundle.volatility && Array.isArray(bundle.volatility.coins) && bundle.volatility.coins.length > 0);
+          const hasTop10 = Boolean(bundle.volatility && Array.isArray(bundle.volatility.top10) && bundle.volatility.top10.length > 0);
+          if (hasCoins && hasTop10) {
+            return track('F&G/BTC.D', fetchSentimentOnly(), (s) => {
+              const prevSnap = storage.getCache('crypto');
+              const prev = (prevSnap && prevSnap.data) || {};
+              storage.setCache('crypto', {
+                ...prev,
+                fearGreedToday: s.fearGreedToday !== null ? s.fearGreedToday : (prev.fearGreedToday !== undefined ? prev.fearGreedToday : null),
+                fearGreedYesterday: s.fearGreedYesterday !== null ? s.fearGreedYesterday : (prev.fearGreedYesterday !== undefined ? prev.fearGreedYesterday : null),
+                btcDominance: s.btcDominance !== null ? s.btcDominance : (prev.btcDominance !== undefined ? prev.btcDominance : null),
+              });
+              safeRun('crypto', renderCrypto);
             });
+          }
+          // Google Apps Script runs on US IPs where Binance returns HTTP 451 -> fetch crypto directly from device
+          return track('Крипта (прямо)', fetchCryptoPulse(), (v) => {
+            storage.setCache('crypto', v);
+            if (Array.isArray(v.top10) && v.top10.length > 0) storage.setCache('volatility', v.top10);
             safeRun('crypto', renderCrypto);
+            safeRun('vol', renderVolatility);
           });
         }
         return Promise.allSettled([

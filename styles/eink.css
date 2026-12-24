@@ -38,36 +38,42 @@ html, body {
   background: #ffffff;
 }
 
-/* ШАПКА */
+/* ШАПКА — ЗАВЖДИ КОМПАКТНО ГОРИЗОНТАЛЬНО */
 .header-zone {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  padding: 5px 8px;
+}
+
+.clock-block {
+  min-width: 0;
 }
 
 .clock-row {
   display: flex;
   align-items: baseline;
-  gap: 10px;
+  gap: 7px;
+  flex-wrap: wrap;
 }
 
 .clock-time {
   font-family: "Courier New", Consolas, monospace;
-  font-size: 2.15rem;
+  font-size: 1.85rem;
   font-weight: 700;
   letter-spacing: -1px;
   line-height: 1;
 }
 
 .clock-date {
-  font-size: 1.05rem;
+  font-size: 0.94rem;
   font-weight: 700;
 }
 
 .sub-meta {
   font-family: "Courier New", Consolas, monospace;
-  font-size: 0.8rem;
+  font-size: 0.75rem;
   margin-top: 2px;
 }
 
@@ -76,22 +82,23 @@ html, body {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 5px;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 .loc-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: 6px;
   justify-content: flex-end;
-  font-size: 0.88rem;
+  font-size: 0.8rem;
+  white-space: nowrap;
 }
 
 .sync-badge {
   font-family: "Courier New", Consolas, monospace;
-  font-size: 0.74rem;
-  padding: 2px 6px;
+  font-size: 0.72rem;
+  padding: 1px 5px;
   border: 1.5px solid #000000;
   font-weight: 700;
 }
@@ -104,20 +111,21 @@ html, body {
 
 .btn-row {
   display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
+  gap: 5px;
+  flex-wrap: nowrap;
 }
 
 .eink-btn {
-  min-height: 38px;
-  padding: 5px 11px;
+  min-height: 32px;
+  padding: 4px 9px;
   border: 2px solid #000000;
   background: #ffffff;
   color: #000000;
   font-family: inherit;
-  font-size: 0.84rem;
+  font-size: 0.78rem;
   font-weight: 700;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .btn-link {
@@ -759,8 +767,67 @@ html, body {
   word-break: break-word;
 }
 
-/* АДАПТАЦІЯ ПІД ВУЗЬКИЙ ЕКРАН */
+/* АДАПТАЦІЯ ПІД KINDLE ТА ВУЗЬКИЙ ЕКРАН (ЗБЕРІГАЄМО ГОРИЗОНТАЛЬНУ ШАПКУ, 4x2 КРИПТУ І 2 КОЛОНКИ ВОЛАТИЛЬНОСТІ) */
 @media (max-width: 640px) {
+  .clock-time {
+    font-size: 1.65rem;
+  }
+  .clock-date {
+    font-size: 0.85rem;
+  }
+  .loc-row {
+    font-size: 0.74rem;
+  }
+  .eink-btn {
+    min-height: 30px;
+    padding: 3px 7px;
+    font-size: 0.74rem;
+  }
+  .coin-card {
+    padding: 5px 6px;
+    min-height: 54px;
+  }
+  .coin-sym {
+    font-size: 0.76rem;
+  }
+  .coin-price {
+    font-size: 0.92rem;
+  }
+  .coin-chg {
+    font-size: 0.72rem;
+  }
+  .vol-col:first-child {
+    padding-right: 7px;
+  }
+  .vol-col:last-child {
+    padding-left: 7px;
+  }
+  .vol-item {
+    font-size: 0.69rem;
+    gap: 3px;
+  }
+  .vol-rank {
+    min-width: 15px;
+  }
+  .vol-right {
+    font-size: 0.66rem;
+    gap: 4px;
+  }
+  .vol-pct {
+    min-width: 34px;
+  }
+  .vol-chg {
+    min-width: 28px;
+  }
+  .vol-usd {
+    min-width: 34px;
+  }
+  .bottom-columns {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 390px) {
   .header-zone {
     flex-direction: column;
     align-items: flex-start;
@@ -786,7 +853,6 @@ html, body {
   }
   .vol-cols {
     flex-direction: column;
-    gap: 0;
   }
   .vol-col:first-child {
     padding-right: 0;
@@ -797,8 +863,5 @@ html, body {
   }
   .vol-col:last-child {
     padding-left: 0;
-  }
-  .bottom-columns {
-    grid-template-columns: 1fr;
   }
 }

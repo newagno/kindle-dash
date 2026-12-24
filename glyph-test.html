@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Тест символів · Kindle Paperwhite 11</title>
+  <style>
+    body { font-family: Georgia, serif; background: #fff; color: #000; padding: 12px; font-size: 16px; line-height: 1.5; }
+    h2 { font-size: 1.1rem; border-bottom: 2px solid #000; margin: 14px 0 8px; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .box { border: 2px solid #000; padding: 6px 10px; font-size: 1.1rem; }
+    .seg { display: flex; gap: 2px; width: 220px; }
+    .seg i { flex: 1; height: 14px; border: 1px solid #000; background: #fff; display: block; }
+    .seg i.on { background: #000; }
+    .bar { height: 10px; border: 1px solid #000; width: 160px; }
+    .bar b { display: block; height: 100%; background: #000; }
+    svg { width: 28px; height: 28px; stroke: #000; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; }
+  </style>
+</head>
+<body>
+  <svg style="display:none" aria-hidden="true">
+    <defs>
+      <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></symbol>
+      <symbol id="i-partly" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M9 2.5v1.5M3.5 8H5M5.1 4.1l1.1 1.1M12.9 4.1l-1.1 1.1"/><path d="M7 19h10.5a3.5 3.5 0 0 0 .5-7A5 5 0 0 0 8.5 11a3.5 3.5 0 0 0-1.5 8z" fill="#fff"/></symbol>
+      <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M6.5 19h11a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7.4 10.2 3.8 3.8 0 0 0 6.5 19z"/></symbol>
+      <symbol id="i-fog" viewBox="0 0 24 24"><path d="M4 9h16M3 13h18M5 17h14"/></symbol>
+      <symbol id="i-rain" viewBox="0 0 24 24"><path d="M6.5 14h11a3.5 3.5 0 0 0 .4-7A5 5 0 0 0 8 6.5 3.2 3.2 0 0 0 6.5 14z"/><path d="M8 17l-1.5 4M13 17l-1.5 4M17.5 17l-1.5 4"/></symbol>
+      <symbol id="i-snow" viewBox="0 0 24 24"><path d="M12 3v18M4 7.5l16 9M20 7.5l-16 9"/></symbol>
+      <symbol id="i-storm" viewBox="0 0 24 24"><path d="M6.5 13h11a3.5 3.5 0 0 0 .4-7A5 5 0 0 0 8 5.5 3.2 3.2 0 0 0 6.5 13z"/><path d="M12.5 13l-3 5h3.5l-1.5 4"/></symbol>
+    </defs>
+  </svg>
+
+  <h1>Тест відображення на Kindle Paperwhite 11</h1>
+  <p><a href="./index.html">&larr; Назад до дашборду</a></p>
+
+  <h2>1. Підтверджені безпечні символи</h2>
+  <div class="row">
+    <span class="box">☀ Схід</span>
+    <span class="box">✈ LROP</span>
+    <span class="box">+7°</span>
+    <span class="box">↻ ОНОВИТИ</span>
+  </div>
+
+  <h2>2. Inline SVG + &lt;use&gt; (погодні іконки)</h2>
+  <div class="row">
+    <span class="box"><svg><use href="#i-sun"/></svg> Ясно</span>
+    <span class="box"><svg><use href="#i-partly"/></svg> Мінл.</span>
+    <span class="box"><svg><use href="#i-cloud"/></svg> Хмарно</span>
+    <span class="box"><svg><use href="#i-fog"/></svg> Туман</span>
+    <span class="box"><svg><use href="#i-rain"/></svg> Дощ</span>
+    <span class="box"><svg><use href="#i-snow"/></svg> Сніг</span>
+    <span class="box"><svg><use href="#i-storm"/></svg> Гроза</span>
+  </div>
+
+  <h2>3. Прямий inline SVG (без &lt;use&gt;)</h2>
+  <div class="row">
+    <span class="box"><svg viewBox="0 0 24 24"><path d="M6.5 14h11a3.5 3.5 0 0 0 .4-7A5 5 0 0 0 8 6.5 3.2 3.2 0 0 0 6.5 14z"/><path d="M8 17l-1.5 4M13 17l-1.5 4M17.5 17l-1.5 4"/></svg> Прямий SVG дощ</span>
+  </div>
+
+  <h2>4. CSS-смужки (заміна █░)</h2>
+  <div class="seg">
+    <i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+  </div>
+  <br>
+  <div class="bar"><b style="width: 35%;"></b></div>
+
+  <h2>5. Румунська літера та тире</h2>
+  <div class="row">
+    <span class="box">Aparatorii (ASCII)</span>
+    <span class="box">Apărătorii (ă)</span>
+    <span class="box">−2.5% (minus)</span>
+    <span class="box">-2.5% (hyphen)</span>
+  </div>
+</body>
+</html>

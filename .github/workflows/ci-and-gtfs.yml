@@ -1,0 +1,42 @@
+name: Tests and Bus 241 GTFS Refresh
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '0 4 * * 1'
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm test
+
+  refresh-bus-gtfs:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Update data/bus241.json from TPBI GTFS
+        run: npm run build:bus
+      - name: Commit updated timetable if changed
+        run: |
+          if ! git diff --quiet data/bus241.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add data/bus241.json
+            git commit -m "chore: refresh bus 241 GTFS timetable"
+            git push
+          fi

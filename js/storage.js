@@ -1,11 +1,10 @@
 export const DEFAULT_SETTINGS = {
-  gcalUrl: 'https://script.google.com/macros/s/AKfycbzUme2Q7ootudZAOl3hwSmavE_dbJAoUBo5bsFON0iVvlVyDFIuOHiZl6-OTYslSB9P/exec?token=2128506',
+  gcalUrl: '',
   tgChannels: ['WatcherGuru', 'ssternenko', 'lachentyt', 'ToBeOr_Official'],
   activeTg: 'WatcherGuru',
-  activeMetar: 'LROP',
 };
 
-const PREFIX = 'kindle_dash_v2_';
+const PREFIX = 'kindle_dash_v3_';
 
 function makeFallbackStore() {
   const mem = new Map();
@@ -14,6 +13,15 @@ function makeFallbackStore() {
     setItem: (k, v) => mem.set(k, String(v)),
     removeItem: (k) => mem.delete(k),
   };
+}
+
+export function isValidAppsScriptUrl(raw) {
+  try {
+    const u = new URL(String(raw || '').trim());
+    return u.protocol === 'https:' && u.hostname === 'script.google.com' && u.pathname.startsWith('/macros/');
+  } catch {
+    return false;
+  }
 }
 
 export function createStorage(rawStore) {
@@ -70,9 +78,13 @@ export function createStorage(rawStore) {
     saveSettings(partial) {
       const cur = this.getSettings();
       const next = { ...cur, ...partial };
+      if (partial.gcalUrl !== undefined) {
+        const trimmed = String(partial.gcalUrl || '').trim();
+        next.gcalUrl = trimmed;
+      }
       if (Array.isArray(partial.tgChannels)) {
         next.tgChannels = partial.tgChannels
-          .map((c) => String(c).replace(/^@/, '').trim())
+          .map((c) => String(c).replace(/^@/, '').replace(/[^a-zA-Z0-9_]/g, '').trim())
           .filter(Boolean)
           .slice(0, 4);
         if (next.tgChannels.length === 0) next.tgChannels = [...DEFAULT_SETTINGS.tgChannels];
@@ -80,28 +92,6 @@ export function createStorage(rawStore) {
       }
       writeJson('settings', next);
       return next;
-    },
-    getTodos() {
-      return readJson('todos', []);
-    },
-    addTodo(text) {
-      const clean = String(text || '').trim();
-      if (!clean) return null;
-      const todos = this.getTodos();
-      const item = { id: `t_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, text: clean, done: false };
-      todos.unshift(item);
-      writeJson('todos', todos.slice(0, 20));
-      return item;
-    },
-    toggleTodo(id) {
-      const todos = this.getTodos().map((t) => (t.id === id ? { ...t, done: !t.done } : t));
-      writeJson('todos', todos);
-      return todos;
-    },
-    clearDoneTodos() {
-      const todos = this.getTodos().filter((t) => !t.done);
-      writeJson('todos', todos);
-      return todos;
     },
   };
 }

@@ -1,33 +1,67 @@
 const DAYS_UA = ['Нд', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
+const TZ = 'Europe/Bucharest';
 
-const WX_MAP = {
+const WX_BASE = {
+  DZ: 'мряка',
   RA: 'дощ',
-  '-RA': 'слабкий дощ',
-  '+RA': 'сильний дощ',
   SN: 'сніг',
-  '-SN': 'слабкий сніг',
-  '+SN': 'сильний сніг',
+  SG: 'сніг. зерна',
+  PL: 'криж. дощ',
+  GR: 'град',
+  GS: 'дрібн. град',
   FG: 'туман',
   BR: 'серпанок',
-  FZFG: 'крижаний туман',
-  DZ: 'мряка',
+  HZ: 'імла',
+  FU: 'дим',
+  DU: 'пил',
+  SA: 'пісок',
+  SQ: 'шквал',
+  FC: 'смерч',
+  SH: 'злива',
   TS: 'гроза',
+  FZ: 'криж.',
+  RASN: 'дощ зі снігом',
+  SNRA: 'сніг з дощем',
   TSRA: 'гроза з дощем',
+  TSSN: 'гроза зі снігом',
   SHRA: 'злива',
   SHSN: 'снігопад',
-  HZ: 'імла',
+  FZFG: 'криж. туман',
+  FZRA: 'криж. дощ',
+  FZDZ: 'криж. мряка',
+  DZRA: 'мряка з дощем',
+  RADZ: 'дощ з мрякою',
 };
+
+function decodeWxToken(tok) {
+  if (!tok || typeof tok !== 'string') return '';
+  let s = tok;
+  let prefix = '';
+  if (s.startsWith('VC')) {
+    prefix = 'поблизу ';
+    s = s.slice(2);
+  } else if (s.startsWith('-')) {
+    prefix = 'слабк. ';
+    s = s.slice(1);
+  } else if (s.startsWith('+')) {
+    prefix = 'сильн. ';
+    s = s.slice(1);
+  }
+  if (WX_BASE[s]) return `${prefix}${WX_BASE[s]}`;
+  return '';
+}
 
 export function wmoToIcon(code) {
   const c = Number(code);
-  if (c === 0) return '☀';
-  if (c === 1 || c === 2) return '⛅';
-  if (c === 3) return '☁';
-  if (c === 45 || c === 48) return '🌫';
-  if ((c >= 51 && c <= 67) || (c >= 80 && c <= 82)) return '🌧';
-  if ((c >= 71 && c <= 77) || c === 85 || c === 86) return '❄';
-  if (c >= 95) return '⛈';
-  return '⛅';
+  if (c === 0) return 'sun';
+  if (c === 1 || c === 2) return 'partly';
+  if (c === 3) return 'cloud';
+  if (c === 45 || c === 48) return 'fog';
+  if (c >= 51 && c <= 57) return 'drizzle';
+  if ((c >= 61 && c <= 67) || (c >= 80 && c <= 82)) return 'rain';
+  if ((c >= 71 && c <= 77) || c === 85 || c === 86) return 'snow';
+  if (c >= 95) return 'storm';
+  return 'partly';
 }
 
 export function degToCompassUa(deg) {
@@ -62,7 +96,7 @@ export function decodeMetar(rawMetar, nowMs = Date.now()) {
       qnhHpa: null,
       flightCat: '—',
       wxText: '',
-      summaryUa: 'METAR тимчасово недоступний',
+      summaryUa: 'METAR недоступний',
     };
   }
 
@@ -83,7 +117,8 @@ export function decodeMetar(rawMetar, nowMs = Date.now()) {
     ageMinutes = Math.max(0, Math.round((nowMs - obs.getTime()) / 60000));
   }
 
-  let windDeg = 'тихо';
+  let isCalm = false;
+  let windDeg = 'штиль';
   let windKmh = 0;
   let gustKmh = 0;
   const windTok = parts.find((p) => /^(VRB|\d{3})\d{2,3}(G\d{2,3})?(KT|MPS)$/.test(p));
@@ -91,9 +126,16 @@ export function decodeMetar(rawMetar, nowMs = Date.now()) {
     const m = windTok.match(/^(VRB|\d{3})(\d{2,3})(?:G(\d{2,3}))?(KT|MPS)$/);
     if (m) {
       const factor = m[4] === 'KT' ? 1.852 : 3.6;
-      windDeg = m[1] === 'VRB' ? 'змінний' : `${m[1]}°`;
-      windKmh = Math.round(parseInt(m[2], 10) * factor);
-      gustKmh = m[3] ? Math.round(parseInt(m[3], 10) * factor) : 0;
+      const spd = parseInt(m[2], 10);
+      if (spd === 0 && (m[1] === '000' || m[1] === 'VRB') && !m[3]) {
+        isCalm = true;
+        windDeg = 'штиль';
+        windKmh = 0;
+      } else {
+        windDeg = m[1] === 'VRB' ? 'змінний' : `${m[1]}°`;
+        windKmh = Math.round(spd * factor);
+        gustKmh = m[3] ? Math.round(parseInt(m[3], 10) * factor) : 0;
+      }
     }
   }
 
@@ -122,7 +164,7 @@ export function decodeMetar(rawMetar, nowMs = Date.now()) {
       if (['BKN', 'OVC', 'VV'].includes(cm[1]) && ft < lowestCeilingFt) {
         lowestCeilingFt = ft;
       }
-      const kindUa = { FEW: 'мало', SCT: 'розсіян.', BKN: 'значна', OVC: 'суцільна', VV: 'верт.' }[cm[1]];
+      const kindUa = { FEW: 'мало', SCT: 'розс.', BKN: 'значна', OVC: 'суцільна', VV: 'верт.' }[cm[1]];
       cloudLabels.push(`${kindUa} ${meters}м`);
     }
   }
@@ -132,7 +174,8 @@ export function decodeMetar(rawMetar, nowMs = Date.now()) {
 
   const wxFound = [];
   for (const p of parts) {
-    if (WX_MAP[p]) wxFound.push(WX_MAP[p]);
+    const dec = decodeWxToken(p);
+    if (dec) wxFound.push(dec);
   }
   const wxText = wxFound.join(', ');
 
@@ -152,8 +195,8 @@ export function decodeMetar(rawMetar, nowMs = Date.now()) {
   let flightCat = 'VFR';
   const effVis = visMeters ?? 10000;
   if (effVis < 1600 || lowestCeilingFt < 500) {
-    flightCat = 'IFR';
-  } else if (effVis < 5000 || lowestCeilingFt < 1000) {
+    flightCat = 'LIFR';
+  } else if (effVis < 4800 || lowestCeilingFt < 1000) {
     flightCat = 'IFR';
   } else if (effVis <= 8000 || lowestCeilingFt <= 3000) {
     flightCat = 'MVFR';
@@ -161,10 +204,17 @@ export function decodeMetar(rawMetar, nowMs = Date.now()) {
 
   const agePart = ageMinutes !== null ? `${ageMinutes} хв тому` : '';
   const tPart = tempC !== null ? `${tempC >= 0 ? '+' : ''}${tempC}°C (роса ${dewC >= 0 ? '+' : ''}${dewC}°)` : '';
-  const wPart = gustKmh > 0 ? `вітер ${windDeg} ${windKmh}/${gustKmh} км/г` : `вітер ${windDeg} ${windKmh} км/г`;
+  const wPart = isCalm
+    ? 'штиль'
+    : gustKmh > 0
+      ? `вітер ${windDeg} ${windKmh}/${gustKmh} км/г`
+      : `вітер ${windDeg} ${windKmh} км/г`;
   const wxPart = wxText ? `, ${wxText}` : '';
   const qPart = qnhHpa ? `, ${qnhHpa} гПа` : '';
-  const summaryUa = `${station} ${agePart}: ${tPart}, ${wPart}, вид. ${visText}${wxPart}, ${cloudsText}${qPart} (${flightCat})`.replace(/\s+/g, ' ').trim();
+  const summaryUa = `${station}${agePart ? ` ${agePart}` : ''}: ${tPart}, ${wPart}, вид. ${visText}${wxPart}, ${cloudsText}${qPart} (${flightCat})`
+    .replace(/:\s*,/g, ': ')
+    .replace(/\s+/g, ' ')
+    .trim();
 
   return {
     station,
@@ -200,17 +250,64 @@ export function formatSunAndDaylight(sunriseIso, sunsetIso) {
 export function describeAqi(eaqi, pm25, pm10, co) {
   const aqi = Math.round(Number(eaqi ?? 0));
   let levelUa = 'ДОБРЕ';
-  if (aqi > 80) levelUa = 'ПОГАНЕ';
+  if (aqi > 100) levelUa = 'НЕБЕЗП.';
+  else if (aqi > 80) levelUa = 'ПОГАНЕ';
   else if (aqi > 60) levelUa = 'ШКІДЛИВЕ';
   else if (aqi > 40) levelUa = 'ПОМІРНЕ';
-  else if (aqi > 20) levelUa = 'ДОБРЕ';
+  else if (aqi > 20) levelUa = 'ПРИЙНЯТНЕ';
 
   const pm25Num = Number(pm25 ?? 0);
   const pm10Num = Number(pm10 ?? 0);
   const coNum = Math.round(Number(co ?? 0));
   const isWarning = aqi > 50 || pm25Num > 15;
-  const summaryUa = `AQI ${aqi} ${levelUa} · PM2.5: ${pm25Num.toFixed(1)} · PM10: ${Math.round(pm10Num)} · CO: ${coNum}`;
+  const summaryUa = `AQI ${aqi} ${levelUa} · PM2.5: ${pm25Num.toFixed(1)} · PM10: ${Math.round(pm10Num)} · CO: ${coNum} мкг/м3`;
   return { aqi, levelUa, isWarning, summaryUa };
+}
+
+export function getSeason(nowMs = Date.now()) {
+  const monthStr = new Intl.DateTimeFormat('en-US', { month: 'numeric', timeZone: TZ }).format(new Date(nowMs));
+  const m = Number(monthStr);
+  if (m === 12 || m === 1 || m === 2) return 'winter';
+  if (m >= 3 && m <= 5) return 'spring';
+  if (m >= 6 && m <= 8) return 'summer';
+  return 'autumn';
+}
+
+export function getHourlyWindowFromNow(hourly, nowMs = Date.now(), hoursAhead = 6) {
+  const times = hourly?.time || [];
+  if (times.length === 0) {
+    return { maxPrecipProb: null, precipSum: null, maxGustKmh: null, minFeelsC: null };
+  }
+  const nowParts = new Intl.DateTimeFormat('en-CA', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    hour12: false,
+    timeZone: TZ,
+  }).formatToParts(new Date(nowMs));
+  const p = Object.fromEntries(nowParts.map((x) => [x.type, x.value]));
+  const hh = p.hour === '24' ? '00' : p.hour;
+  const curKey = `${p.year}-${p.month}-${p.day}T${hh}:00`;
+
+  let startIdx = times.findIndex((t) => t >= curKey);
+  if (startIdx === -1) startIdx = 0;
+  const endIdx = Math.min(times.length, startIdx + hoursAhead);
+
+  const sliceNum = (arr) =>
+    Array.isArray(arr) ? arr.slice(startIdx, endIdx).map(Number).filter((n) => !Number.isNaN(n)) : [];
+
+  const probs = sliceNum(hourly.precipitation_probability);
+  const sums = sliceNum(hourly.precipitation);
+  const gusts = sliceNum(hourly.wind_gusts_10m);
+  const feels = sliceNum(hourly.apparent_temperature);
+
+  return {
+    maxPrecipProb: probs.length ? Math.max(...probs) : null,
+    precipSum: sums.length ? sums.reduce((a, b) => a + b, 0) : null,
+    maxGustKmh: gusts.length ? Math.max(...gusts) : null,
+    minFeelsC: feels.length ? Math.min(...feels) : null,
+  };
 }
 
 export function buildActionBanner({
@@ -221,29 +318,53 @@ export function buildActionBanner({
   uvIndex = 0,
   eaqi = 25,
   pm25 = 5,
+  nowMs = Date.now(),
 }) {
-  let bikeVerdict = '🚲 ВЕЛО ОК · СУХО';
-  if (next6hMaxPrecipProb >= 45 || next6hPrecipSum >= 0.3) {
-    bikeVerdict = `☔ ОПАДИ (${Math.round(next6hMaxPrecipProb)}%)`;
-  } else if (next6hMaxGustKmh >= 35) {
-    bikeVerdict = `💨 СИЛЬНИЙ ВІТЕР (ПОРИВИ ${Math.round(next6hMaxGustKmh)} КМ/Г)`;
+  const hasRain = next6hMaxPrecipProb >= 45 || next6hPrecipSum >= 0.3;
+  const hasStrongWind = next6hMaxGustKmh >= 35;
+
+  let bikeVerdict = 'ВЕЛО ОК · СУХО';
+  if (hasRain) {
+    bikeVerdict = `ОПАДИ ${Math.round(next6hMaxPrecipProb)}%`;
+  } else if (hasStrongWind) {
+    bikeVerdict = `СИЛЬНИЙ ВІТЕР ${Math.round(next6hMaxGustKmh)} КМ/Г`;
   } else if (next6hMaxGustKmh >= 25) {
-    bikeVerdict = `🚲 ВЕЛО ОК · ВІТЕР ${Math.round(next6hMaxGustKmh)} КМ/Г`;
+    bikeVerdict = `ВЕЛО ОК · ВІТЕР ${Math.round(next6hMaxGustKmh)} КМ/Г`;
   }
 
-  let clothingAdvice = 'ФУТБОЛКА';
-  if (feelsLikeC < -2) clothingAdvice = 'ТЕРМО + ЗИМОВА КУРТКА';
-  else if (feelsLikeC <= 5) clothingAdvice = 'ТЕПЛА КУРТКА + ШАРФ';
-  else if (feelsLikeC <= 13) clothingAdvice = 'ВІТРІВКА / ХУДІ';
-  else if (feelsLikeC <= 20) clothingAdvice = 'ЛЕГКИЙ ШАР';
-  if (uvIndex >= 6) clothingAdvice += ` · UV ${Math.round(uvIndex)}`;
+  const season = getSeason(nowMs);
+  let clothingAdvice = '';
+  if (season === 'winter') {
+    if (feelsLikeC <= -10) clothingAdvice = 'ТЕРМО + ПУХОВИК + ШАПКА + РУКАВИЦІ';
+    else if (feelsLikeC <= -3) clothingAdvice = 'ЗИМОВА КУРТКА + ШАПКА + ШАРФ';
+    else if (feelsLikeC <= 4) clothingAdvice = 'ТЕПЛА КУРТКА + ШАПКА/ШАРФ';
+    else if (feelsLikeC <= 11) clothingAdvice = 'ТЕПЛА КУРТКА + ШАРФ';
+    else clothingAdvice = 'КУРТКА + СВЕТР (М\'ЯКА ЗИМА)';
+  } else if (season === 'summer') {
+    if (feelsLikeC <= 12) clothingAdvice = 'ЛЕГКА КУРТКА';
+    else if (feelsLikeC <= 19) clothingAdvice = 'ХУДІ / КОФТА';
+    else if (feelsLikeC <= 27) clothingAdvice = 'ФУТБОЛКА';
+    else clothingAdvice = 'ЛЕГКИЙ ОДЯГ + КЕПКА + ВОДА';
+  } else {
+    if (feelsLikeC <= 0) clothingAdvice = 'ЗИМОВА КУРТКА';
+    else if (feelsLikeC <= 7) clothingAdvice = 'ТЕПЛА КУРТКА + ШАРФ';
+    else if (feelsLikeC <= 13) clothingAdvice = 'ДЕМІСЕЗОННА КУРТКА / ВІТРІВКА';
+    else if (feelsLikeC <= 19) clothingAdvice = 'ХУДІ / ЛЕГКА КУРТКА';
+    else if (feelsLikeC <= 25) clothingAdvice = 'ФУТБОЛКА + ЛЕГКИЙ ШАР';
+    else clothingAdvice = 'ФУТБОЛКА';
+  }
+
+  if (hasRain) clothingAdvice += ' + ДОЩОВИК';
+  if (hasStrongWind) clothingAdvice += ' + ВІТРОЗАХИСТ';
+  if (season !== 'winter' && uvIndex >= 6) clothingAdvice += ` + SPF (UV ${Math.round(uvIndex)})`;
 
   const air = describeAqi(eaqi, pm25, 0, 0);
-  const airWarning = air.isWarning ? `⚠ ПОВІТРЯ (AQI ${air.aqi})` : '';
+  const airWarning = air.isWarning ? `[!] ПОВІТРЯ AQI ${air.aqi}` : '';
 
   const parts = [bikeVerdict, clothingAdvice];
   if (airWarning) parts.push(airWarning);
   return {
+    season,
     bikeVerdict,
     clothingAdvice,
     airWarning,
@@ -288,9 +409,122 @@ export function describeFearGreed(value) {
   else if (v >= 75) labelUa = 'ЕКСТР. ЖАДІБН.';
   else if (v >= 56) labelUa = 'ЖАДІБНІСТЬ';
 
-  const filled = Math.round((v / 100) * 12);
-  const barText = '█'.repeat(filled) + '░'.repeat(12 - filled);
-  return { value: v, labelUa, barText };
+  const totalSegments = 20;
+  const filledSegments = Math.round((v / 100) * totalSegments);
+  return { value: v, labelUa, filledSegments, totalSegments };
+}
+
+function getLocalDateParts(ms) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    weekday: 'short',
+    hour12: false,
+    timeZone: TZ,
+  }).formatToParts(new Date(ms));
+  const map = Object.fromEntries(parts.map((x) => [x.type, x.value]));
+  const hour = map.hour === '24' ? 0 : Number(map.hour);
+  const minute = Number(map.minute);
+  return {
+    ymd: `${map.year}${map.month}${map.day}`,
+    isoDate: `${map.year}-${map.month}-${map.day}`,
+    weekday: map.weekday,
+    minutesOfDay: hour * 60 + minute,
+  };
+}
+
+function scheduleKeyForDay(weekday, isoDate, holidayDates = []) {
+  if (Array.isArray(holidayDates) && holidayDates.includes(isoDate)) return 'sunday';
+  if (weekday === 'Sat') return 'saturday';
+  if (weekday === 'Sun') return 'sunday';
+  return 'weekday';
+}
+
+function hhmmToMinutes(hhmm) {
+  const [h, m] = String(hhmm).split(':').map(Number);
+  return h * 60 + m;
+}
+
+function formatMinAsHHMM(ms) {
+  return new Intl.DateTimeFormat('uk-UA', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    timeZone: TZ,
+  }).format(new Date(ms));
+}
+
+export function computeBus241Departures(timetable, liveSnap, nowMs = Date.now()) {
+  const loc = getLocalDateParts(nowMs);
+  const isStale = Boolean(timetable?.validTo && loc.ymd > String(timetable.validTo));
+  const schedules = timetable?.schedules || null;
+  const holidayDates = timetable?.holidayDates || [];
+
+  const todayKey = scheduleKeyForDay(loc.weekday, loc.isoDate, holidayDates);
+  const todayList = schedules?.[todayKey] || [];
+  const lastToday = todayList.length ? todayList[todayList.length - 1] : null;
+
+  const tomorrowLoc = getLocalDateParts(nowMs + 24 * 3600 * 1000);
+  const tomorrowKey = scheduleKeyForDay(tomorrowLoc.weekday, tomorrowLoc.isoDate, holidayDates);
+  const tomorrowList = schedules?.[tomorrowKey] || [];
+  const firstTomorrow = tomorrowList.length ? tomorrowList[0] : null;
+
+  const departures = [];
+  for (const t of todayList) {
+    const minsLeft = hhmmToMinutes(t) - loc.minutesOfDay;
+    if (minsLeft >= 0) {
+      departures.push({ timeStr: t, minsLeft, isTomorrow: false, source: 'РОЗКЛ.' });
+    }
+    if (departures.length >= 5) break;
+  }
+
+  let liveUsed = false;
+  let liveInfo = null;
+  const arrivals = liveSnap?.data?.arrivals || [];
+  const baseMs = liveSnap?.savedAt || nowMs;
+  if (arrivals.length > 0 && nowMs - baseMs < 15 * 60 * 1000) {
+    const firstLive = arrivals[0];
+    const etaMs = baseMs + Number(firstLive.sec) * 1000;
+    const minsLeft = Math.round((etaMs - nowMs) / 60000);
+    if (minsLeft >= -1) {
+      liveInfo = {
+        timeStr: formatMinAsHHMM(etaMs),
+        minsLeft: Math.max(0, minsLeft),
+        isTomorrow: false,
+        source: firstLive.isTimetable ? 'РОЗКЛ.' : 'GPS',
+      };
+      liveUsed = true;
+    }
+  }
+
+  if (liveInfo) {
+    if (departures.length > 0 && Math.abs(departures[0].minsLeft - liveInfo.minsLeft) <= 4) {
+      departures[0] = liveInfo;
+    } else if (departures.length === 0 || liveInfo.minsLeft < departures[0].minsLeft) {
+      departures.unshift(liveInfo);
+    }
+  }
+
+  if (departures.length < 4 && tomorrowList.length > 0) {
+    const minutesUntilMidnight = 24 * 60 - loc.minutesOfDay;
+    for (const t of tomorrowList) {
+      const minsLeft = minutesUntilMidnight + hhmmToMinutes(t);
+      departures.push({ timeStr: t, minsLeft, isTomorrow: true, source: 'РОЗКЛ.' });
+      if (departures.length >= 5) break;
+    }
+  }
+
+  return {
+    departures: departures.slice(0, 5),
+    lastToday,
+    firstTomorrow,
+    isStale,
+    liveUsed,
+    sourceLabel: liveInfo ? liveInfo.source : (schedules ? 'РОЗКЛ.' : 'ОФЛАЙН'),
+  };
 }
 
 function stripHtmlToPlain(html) {
@@ -310,6 +544,27 @@ function stripHtmlToPlain(html) {
     .trim();
 }
 
+function extractBalancedDivInner(src, startIdx) {
+  const openTagEnd = src.indexOf('>', startIdx);
+  if (openTagEnd === -1) return '';
+  let depth = 1;
+  let i = openTagEnd + 1;
+  while (i < src.length && depth > 0) {
+    const nextOpen = src.indexOf('<div', i);
+    const nextClose = src.indexOf('</div>', i);
+    if (nextClose === -1) return src.slice(openTagEnd + 1);
+    if (nextOpen !== -1 && nextOpen < nextClose) {
+      depth += 1;
+      i = nextOpen + 4;
+    } else {
+      depth -= 1;
+      if (depth === 0) return src.slice(openTagEnd + 1, nextClose);
+      i = nextClose + 6;
+    }
+  }
+  return src.slice(openTagEnd + 1);
+}
+
 export function parseTelegramChannelHtml(htmlString, channelName, limit = 5) {
   const src = String(htmlString || '');
   const cleanChannel = String(channelName || '').replace(/^@/, '').trim();
@@ -318,11 +573,12 @@ export function parseTelegramChannelHtml(htmlString, channelName, limit = 5) {
 
   for (const block of blocks) {
     const idMatch = block.match(/data-post="([^"]+)"/i);
-    const textMatch = block.match(/class="tgme_widget_message_text[^"]*"[^>]*>([\s\S]*?)<\/div>/i);
+    const textPos = block.search(/<div[^>]*class="tgme_widget_message_text[^"]*"/i);
+    if (textPos === -1) continue;
+    const rawInner = extractBalancedDivInner(block, textPos);
     const timeMatch = block.match(/<time[^>]*datetime="([^"]+)"[^>]*>([^<]*)<\/time>/i);
-    if (!textMatch) continue;
 
-    const fullText = stripHtmlToPlain(textMatch[1]);
+    const fullText = stripHtmlToPlain(rawInner);
     if (!fullText || fullText.length < 6) continue;
 
     const timestampIso = timeMatch ? timeMatch[1] : '';
@@ -334,7 +590,7 @@ export function parseTelegramChannelHtml(htmlString, channelName, limit = 5) {
           timeLabel = new Intl.DateTimeFormat('uk-UA', {
             hour: '2-digit',
             minute: '2-digit',
-            timeZone: 'Europe/Bucharest',
+            timeZone: TZ,
           }).format(dt);
         } catch {
           timeLabel = timestampIso.slice(11, 16);
@@ -343,7 +599,7 @@ export function parseTelegramChannelHtml(htmlString, channelName, limit = 5) {
     }
 
     const oneLine = fullText.replace(/\s+/g, ' ');
-    const preview = oneLine.length > 105 ? `${oneLine.slice(0, 102)}…` : oneLine;
+    const preview = oneLine.length > 105 ? `${oneLine.slice(0, 102)}...` : oneLine;
     parsed.push({
       id: idMatch ? idMatch[1] : `${cleanChannel}/${parsed.length}`,
       channel: cleanChannel,
@@ -367,9 +623,9 @@ export function parseIcsEvents(icsText, nowMs = Date.now(), daysAhead = 7) {
       cur = {};
     } else if (line === 'END:VEVENT' && cur) {
       if (cur.startMs && cur.title) {
-        const startDayStart = nowMs - 12 * 3600 * 1000;
+        const endMs = cur.endMs || (cur.allDay ? cur.startMs + 86400 * 1000 : cur.startMs);
         const maxMs = nowMs + daysAhead * 86400 * 1000;
-        if (cur.startMs >= startDayStart && cur.startMs <= maxMs) {
+        if (endMs >= nowMs && cur.startMs <= maxMs) {
           events.push(cur);
         }
       }
@@ -397,22 +653,31 @@ export function parseIcsEvents(icsText, nowMs = Date.now(), daysAhead = 7) {
             cur.timeLabel = new Intl.DateTimeFormat('uk-UA', {
               hour: '2-digit',
               minute: '2-digit',
-              timeZone: 'Europe/Bucharest',
+              timeZone: TZ,
             }).format(new Date(cur.startMs));
           }
+        }
+      } else if (line.startsWith('DTEND')) {
+        const idx = line.indexOf(':');
+        const rawVal = idx !== -1 ? line.slice(idx + 1).trim() : '';
+        if (/^\d{8}$/.test(rawVal)) {
+          cur.endMs = Date.parse(`${rawVal.slice(0, 4)}-${rawVal.slice(4, 6)}-${rawVal.slice(6, 8)}T00:00:00Z`);
+        } else {
+          const m = rawVal.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z?)$/);
+          if (m) cur.endMs = Date.parse(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}${m[7] || 'Z'}`);
         }
       }
     }
   }
 
   events.sort((a, b) => a.startMs - b.startMs);
-  return events.map(({ title, startIso, timeLabel, allDay, startMs }) => {
+  return events.map(({ title, startIso, timeLabel, allDay, startMs, endMs }) => {
     const dayGroup = new Intl.DateTimeFormat('uk-UA', {
       weekday: 'short',
       day: '2-digit',
       month: 'short',
-      timeZone: 'Europe/Bucharest',
+      timeZone: TZ,
     }).format(new Date(startMs));
-    return { title, startIso, timeLabel, dayGroup, allDay };
+    return { title, startIso, timeLabel, dayGroup, allDay, startMs, endMs };
   });
 }

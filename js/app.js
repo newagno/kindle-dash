@@ -1,34 +1,93 @@
-import { storage } from './storage.js';
+import { storage, isValidAppsScriptUrl } from './storage.js';
 import {
+  fetchAllViaBridge,
   fetchWeatherBucharest,
   fetchAirQualityBucharest,
   fetchMetarBucharest,
   fetchCryptoPulse,
+  fetchSentimentOnly,
   fetchCalendarAgenda,
   fetchTelegramPosts,
+  fetchBus241Timetable,
   fetchBus241DrumulBinelui,
-  fetchVolatilityTop10,
+  parseBusArrivalsPayload,
 } from './api.js';
 import {
   decodeMetar,
   degToCompassUa,
   formatSunAndDaylight,
   describeAqi,
+  getHourlyWindowFromNow,
   buildActionBanner,
   buildWeeklyForecast,
   evaluateFunding,
   describeFearGreed,
+  computeBus241Departures,
 } from './advisor.js';
 
+const TZ = 'Europe/Bucharest';
+const SVG_NS = 'http://www.w3.org/2000/svg';
 const el = (id) => document.getElementById(id);
+
+const lastKeys = new Map();
+let isRefreshing = false;
+let lastRefreshAt = 0;
+
+function shouldUpdate(key, signature) {
+  if (lastKeys.get(key) === signature) return false;
+  lastKeys.set(key, signature);
+  return true;
+}
+
+function makeEl(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  return node;
+}
+
+function makeWxSvg(iconName) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('class', 'wx-svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS(SVG_NS, 'use');
+  const href = `#i-${iconName}`;
+  use.setAttribute('href', href);
+  use.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', href);
+  svg.appendChild(use);
+  return svg;
+}
+
+function formatHmBucharest(ms) {
+  return new Intl.DateTimeFormat('uk-UA', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    timeZone: TZ,
+  }).format(new Date(ms));
+}
+
+function formatAgeLabel(savedAtMs) {
+  if (!savedAtMs) return '';
+  const mins = Math.max(0, Math.round((Date.now() - savedAtMs) / 60000));
+  if (mins < 2) return '';
+  if (mins >= 60) return `ост. ${formatHmBucharest(savedAtMs)}`;
+  return `${mins} хв тому`;
+}
 
 function absorbUrlHashConfig() {
   const hash = window.location.hash || '';
   if (!hash.startsWith('#')) return;
   const params = new URLSearchParams(hash.slice(1));
   const patch = {};
-  if (params.get('gcal')) patch.gcalUrl = params.get('gcal');
-  if (params.get('tg')) patch.tgChannels = params.get('tg').split(',');
+  const gcal = params.get('gcal');
+  if (gcal && isValidAppsScriptUrl(gcal)) {
+    patch.gcalUrl = gcal.trim();
+  }
+  if (params.get('tg')) {
+    patch.tgChannels = params.get('tg').split(',');
+  }
   if (Object.keys(patch).length > 0) {
     storage.saveSettings(patch);
     history.replaceState(null, '', window.location.pathname + window.location.search);
@@ -37,31 +96,30 @@ function absorbUrlHashConfig() {
 
 function updateClockAndUtc() {
   const now = new Date();
-  el('clockTime').textContent = new Intl.DateTimeFormat('uk-UA', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-    timeZone: 'Europe/Bucharest',
-  }).format(now);
+  const timeStr = formatHmBucharest(now.getTime());
+  if (shouldUpdate('clockTime', timeStr)) el('clockTime').textContent = timeStr;
 
-  el('clockDate').textContent = new Intl.DateTimeFormat('uk-UA', {
+  const dateStr = new Intl.DateTimeFormat('uk-UA', {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
-    timeZone: 'Europe/Bucharest',
+    timeZone: TZ,
   }).format(now);
+  if (shouldUpdate('clockDate', dateStr)) el('clockDate').textContent = dateStr;
 
   const utcMinLeft = 24 * 60 - (now.getUTCHours() * 60 + now.getUTCMinutes());
   const h = String(Math.floor(utcMinLeft / 60)).padStart(2, '0');
   const m = String(utcMinLeft % 60).padStart(2, '0');
-  el('utcCountdown').textContent = `UTC свічка: ${h}г ${m}хв`;
+  const utcStr = `UTC свічка: ${h}г ${m}хв`;
+  if (shouldUpdate('utcCountdown', utcStr)) el('utcCountdown').textContent = utcStr;
 }
 
 function formatPrice(n) {
   const val = Number(n || 0);
-  if (val >= 1000) return Math.round(val).toLocaleString('en-US');
-  if (val >= 10) return val.toFixed(1);
-  return val.toFixed(2);
+  if (val >= 1000) return Math.round(val).toLocaleString('en-US').replace(/,/g, ' ');
+  if (val >= 100) return val.toFixed(1);
+  if (val >= 10) return val.toFixed(2);
+  return val.toFixed(3);
 }
 
 function renderWeatherAndAqi() {
@@ -76,215 +134,259 @@ function renderWeatherAndAqi() {
 
   const temp = Math.round(Number(cur.temperature_2m ?? 0));
   const feels = Math.round(Number(cur.apparent_temperature ?? temp));
-  el('curTemp').textContent = `${temp >= 0 ? '+' : ''}${temp}°`;
-  el('curFeels').textContent = `відчув. ${feels >= 0 ? '+' : ''}${feels}°`;
-
   const wind = Math.round(Number(cur.wind_speed_10m ?? 0));
   const gust = Math.round(Number(cur.wind_gusts_10m ?? 0));
   const dir = degToCompassUa(cur.wind_direction_10m);
-  const uv = Number(cur.uv_index ?? daily.uv_index_max?.[0] ?? 0).toFixed(0);
-  el('curWindUv').textContent = `Вітер: ${wind}/${gust} км/г ${dir} · UV: ${uv}`;
+  const uv = Number(cur.uv_index ?? daily.uv_index_max?.[0] ?? 0);
+
+  const sig = JSON.stringify({ temp, feels, wind, gust, dir, uv, aqi: aqiCur.european_aqi, pm25: aqiCur.pm2_5, t0: daily.time?.[0], c0: daily.weather_code?.[0] });
+  if (!shouldUpdate('weather', sig)) return;
+
+  el('curTemp').textContent = `${temp >= 0 ? '+' : ''}${temp}°`;
+  el('curFeels').textContent = `відчув. ${feels >= 0 ? '+' : ''}${feels}°`;
+  el('curWindUv').textContent = `Вітер: ${wind}/${gust} км/г ${dir} · UV: ${Math.round(uv)}`;
 
   const sun = formatSunAndDaylight(daily.sunrise?.[0], daily.sunset?.[0]);
   el('sunRow').textContent = `☀ Схід: ${sun.sunrise} · Захід: ${sun.sunset} (день ${sun.durationText})`;
 
   const aqiInfo = describeAqi(aqiCur.european_aqi, aqiCur.pm2_5, aqiCur.pm10, aqiCur.carbon_monoxide);
-  el('aqiRow').textContent = aSnap?.data ? `🍃 ${aqiInfo.summaryUa}` : '🍃 Повітря: немає даних';
+  el('aqiRow').textContent = aSnap?.data ? `Повітря: ${aqiInfo.summaryUa}` : 'Повітря: немає даних';
 
-  const probs = (w.hourly?.precipitation_probability || []).slice(0, 6).map(Number);
-  const sums = (w.hourly?.precipitation || []).slice(0, 6).map(Number);
-  const gusts = (w.hourly?.wind_gusts_10m || []).slice(0, 6).map(Number);
-
+  const nowMs = Date.now();
+  const win = getHourlyWindowFromNow(w.hourly, nowMs, 6);
   const banner = buildActionBanner({
-    feelsLikeC: feels,
-    next6hMaxPrecipProb: probs.length ? Math.max(...probs) : Number(daily.precipitation_probability_max?.[0] || 0),
-    next6hPrecipSum: sums.reduce((a, b) => a + b, 0),
-    next6hMaxGustKmh: gusts.length ? Math.max(...gusts) : gust,
-    uvIndex: Number(uv),
+    feelsLikeC: win.minFeelsC !== null ? Math.min(feels, win.minFeelsC) : feels,
+    next6hMaxPrecipProb: win.maxPrecipProb ?? Number(daily.precipitation_probability_max?.[0] || 0),
+    next6hPrecipSum: win.precipSum ?? 0,
+    next6hMaxGustKmh: win.maxGustKmh ?? gust,
+    uvIndex: uv,
     eaqi: aqiCur.european_aqi ?? 25,
     pm25: aqiCur.pm2_5 ?? 5,
+    nowMs,
   });
   el('actionBanner').textContent = banner.fullBanner;
 
   const week = buildWeeklyForecast(daily);
   const grid = el('weeklyGrid');
-  grid.innerHTML = '';
+  grid.textContent = '';
   for (const d of week) {
-    const cell = document.createElement('div');
-    cell.className = 'day-cell';
+    const cell = makeEl('div', 'day-cell');
     const tMaxStr = `${d.tMax >= 0 ? '+' : ''}${d.tMax}°`;
     const tMinStr = `${d.tMin >= 0 ? '+' : ''}${d.tMin}°`;
-    cell.innerHTML =
-      `<div class="day-name">${d.dayLabelUa}</div>` +
-      `<div class="day-icon">${d.icon}</div>` +
-      `<div class="day-temps">${tMaxStr}/${tMinStr}</div>` +
-      `<div class="day-rain">💧${d.precipProb}%</div>` +
-      `<div class="day-wind">${d.windGustMax}км/г</div>`;
+    cell.appendChild(makeEl('div', 'day-name', d.dayLabelUa));
+    cell.appendChild(makeWxSvg(d.icon));
+    cell.appendChild(makeEl('div', 'day-temps', `${tMaxStr}/${tMinStr}`));
+    cell.appendChild(makeEl('div', 'day-rain', `дощ ${d.precipProb}%`));
+    cell.appendChild(makeEl('div', 'day-wind', `${d.windGustMax}км/г`));
     grid.appendChild(cell);
   }
 }
 
-function renderMetar() {
-  const station = 'LROP';
-  el('locTitle').textContent = `БУХАРЕСТ · ${station}`;
-
+function renderMetar(failed = false) {
   const mSnap = storage.getCache('metar');
-  const raw = mSnap?.data?.stations?.[station] || '';
+  const raw = mSnap?.data?.stations?.LROP || '';
   if (!raw) {
-    el('metarCompact').textContent = `✈ LROP (Отопені): немає свіжого METAR`;
+    const txt = failed ? '✈ LROP: METAR недоступний' : '✈ LROP: очікування зведення...';
+    if (shouldUpdate('metar', txt)) el('metarCompact').textContent = txt;
     return;
   }
   const dec = decodeMetar(raw, Date.now());
-  const modelTag = raw.includes('[МОДЕЛЬ ЗПС]') ? ' [модель]' : '';
-  el('metarCompact').textContent = `✈ ${dec.summaryUa}${modelTag}`;
-}
-
-function formatBusTimeUa(ms) {
-  return new Intl.DateTimeFormat('uk-UA', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-    timeZone: 'Europe/Bucharest',
-  }).format(new Date(ms));
+  const ageTag = failed && mSnap?.savedAt ? ` [${formatAgeLabel(mSnap.savedAt) || 'кеш'}]` : '';
+  const txt = `✈ ${dec.summaryUa}${ageTag}`;
+  if (shouldUpdate('metar', txt)) el('metarCompact').textContent = txt;
 }
 
 function renderBus241() {
-  const node = el('busCompact');
-  if (!node) return;
-  const snap = storage.getCache('bus241');
-  if (!snap?.data) {
-    node.textContent = '🚌 241 Drumul Binelui → Apărătorii Patriei: очікування…';
-    return;
-  }
-  const now = Date.now();
-  const baseMs = snap.savedAt || now;
-  const upcoming = (snap.data.arrivals || [])
-    .map((a) => {
-      const etaMs = baseMs + Number(a.sec) * 1000;
-      const minsLeft = Math.round((etaMs - now) / 60000);
-      return { minsLeft, timeStr: formatBusTimeUa(etaMs), isTimetable: a.isTimetable };
-    })
-    .filter((x) => x.minsLeft >= -1);
+  const ttSnap = storage.getCache('bus241_tt');
+  const liveSnap = storage.getCache('bus241_live');
+  const res = computeBus241Departures(ttSnap?.data || null, liveSnap, Date.now());
 
-  if (upcoming.length === 0) {
-    node.textContent = '🚌 241 Drumul Binelui → Apărătorii Patriei: рейсів найближчим часом немає';
-    return;
+  const sig = JSON.stringify({
+    d: res.departures,
+    s: res.sourceLabel,
+    st: res.isStale,
+    l: res.lastToday,
+    f: res.firstTomorrow,
+  });
+  if (!shouldUpdate('bus241', sig)) return;
+
+  const badge = el('busSourceBadge');
+  badge.textContent = res.sourceLabel;
+  badge.classList.toggle('gps', res.sourceLabel === 'GPS');
+
+  const heroWait = el('busHeroWait');
+  const heroTime = el('busHeroTime');
+  const list = el('busList');
+  list.textContent = '';
+
+  if (res.departures.length === 0) {
+    heroWait.textContent = 'НЕМАЄ ДАНИХ';
+    heroTime.textContent = res.firstTomorrow ? `перший завтра ${res.firstTomorrow}` : '';
+  } else {
+    const first = res.departures[0];
+    heroWait.textContent = first.minsLeft <= 0 ? 'ЗАРАЗ' : `ЧЕРЕЗ ${first.minsLeft} ХВ`;
+    heroTime.textContent = first.isTomorrow
+      ? `завтра о ${first.timeStr}`
+      : `відправлення ${first.timeStr}`;
+
+    res.departures.slice(0, 5).forEach((dep, idx) => {
+      const row = makeEl('div', `bus-row${idx === 0 ? ' next' : ''}`);
+      row.appendChild(makeEl('span', 'bus-row-time', dep.timeStr));
+
+      const bar = makeEl('div', 'bus-row-bar');
+      const fill = document.createElement('b');
+      const pct = Math.max(4, Math.min(100, Math.round((Math.min(dep.minsLeft, 60) / 60) * 100)));
+      fill.style.width = `${pct}%`;
+      bar.appendChild(fill);
+      row.appendChild(bar);
+
+      const etaTxt = dep.minsLeft <= 0 ? 'зараз' : (dep.minsLeft >= 120 ? `${Math.floor(dep.minsLeft / 60)}г ${dep.minsLeft % 60}х` : `${dep.minsLeft} хв`);
+      row.appendChild(makeEl('span', 'bus-row-eta', etaTxt));
+      row.appendChild(makeEl('span', 'bus-row-tag', dep.isTomorrow ? 'завтра' : dep.source));
+      list.appendChild(row);
+    });
   }
 
-  const first = upcoming[0];
-  const waitTxt = first.minsLeft <= 0 ? 'зараз' : `через ${first.minsLeft} хв`;
-  const srcTag = first.isTimetable ? 'розкл.' : 'GPS';
-  const nextThree = upcoming.slice(1, 4).map((x) => x.timeStr);
-  const tail = nextThree.length > 0 ? ` · далі: ${nextThree.join(', ')}` : '';
-  node.textContent = `🚌 241 Drumul Binelui → Apărătorii Patriei: ${waitTxt} (${first.timeStr}, ${srcTag})${tail}`;
+  const foot = el('busFooter');
+  foot.textContent = '';
+  const leftTxt = res.lastToday ? `Останній сьогодні: ${res.lastToday}` : 'Розклад завантажується...';
+  const rightTxt = res.firstTomorrow
+    ? `Перший завтра: ${res.firstTomorrow}${res.isStale ? ' (розклад застарів)' : ''}`
+    : (res.isStale ? 'Розклад застарів' : '');
+  foot.appendChild(makeEl('span', '', leftTxt));
+  if (rightTxt) foot.appendChild(makeEl('span', '', rightTxt));
+}
+
+function makeCoinCard(coin, compact) {
+  const card = makeEl('div', `coin-card${compact ? ' compact' : ''}`);
+  const top = makeEl('div', 'coin-top');
+  top.appendChild(makeEl('span', 'coin-sym', coin.symbol));
+  const fund = evaluateFunding(coin.fundingRate);
+  if (fund.isHot) {
+    top.appendChild(makeEl('span', 'fund-badge', `F ${fund.pctText}`));
+  }
+  card.appendChild(top);
+  card.appendChild(makeEl('div', 'coin-price', formatPrice(coin.price)));
+  const chgVal = Number(coin.change24h || 0);
+  const sign = chgVal >= 0 ? '+' : '-';
+  const chg = makeEl('div', `coin-chg${chgVal < 0 ? ' neg' : ''}`, `${sign}${Math.abs(chgVal).toFixed(1)}%`);
+  card.appendChild(chg);
+  return card;
 }
 
 function renderCrypto() {
   const cSnap = storage.getCache('crypto');
-  if (!cSnap?.data) return;
-  const c = cSnap.data;
+  const data = cSnap?.data;
+  if (!data) return;
 
-  if (c.fearGreedToday !== null) {
-    const fg = describeFearGreed(c.fearGreedToday);
+  const sig = JSON.stringify({
+    f: data.fearGreedToday,
+    y: data.fearGreedYesterday,
+    d: data.btcDominance,
+    c: data.coins,
+  });
+  if (!shouldUpdate('crypto', sig)) return;
+
+  const segWrap = el('fngSegments');
+  segWrap.textContent = '';
+  if (data.fearGreedToday !== null && data.fearGreedToday !== undefined) {
+    const fg = describeFearGreed(data.fearGreedToday);
     el('fngMain').textContent = `${fg.value} · ${fg.labelUa}`;
-    el('fngBar').textContent = fg.barText;
+    for (let i = 0; i < fg.totalSegments; i += 1) {
+      const seg = document.createElement('i');
+      if (i < fg.filledSegments) seg.className = 'on';
+      segWrap.appendChild(seg);
+    }
+  } else {
+    el('fngMain').textContent = '-- · ---';
   }
-  const yest = c.fearGreedYesterday !== null ? c.fearGreedYesterday : '--';
-  const dom = c.btcDominance !== null ? `${c.btcDominance}%` : '--%';
+  const yest = data.fearGreedYesterday !== null && data.fearGreedYesterday !== undefined ? data.fearGreedYesterday : '--';
+  const dom = data.btcDominance !== null && data.btcDominance !== undefined ? `${data.btcDominance}%` : '--%';
   el('fngSub').textContent = `Вчора: ${yest} · BTC.D: ${dom}`;
 
-  const tbody = el('cryptoBody');
-  tbody.innerHTML = '';
-  for (const coin of c.coins || []) {
-    const tr = document.createElement('tr');
-    const arrow = coin.change24h >= 0 ? '▲' : '▼';
-    const sign = coin.change24h >= 0 ? '+' : '';
-    const fund = evaluateFunding(coin.fundingRate);
-    const fundCell = `${fund.pctText}${fund.isHot ? '⚠' : ''}`;
-    tr.innerHTML =
-      `<td>${coin.symbol}</td>` +
-      `<td>${formatPrice(coin.price)}</td>` +
-      `<td>${arrow}${sign}${coin.change24h.toFixed(1)}%</td>` +
-      `<td>${fundCell}</td>`;
-    tbody.appendChild(tr);
-  }
+  const coins = Array.isArray(data.coins) ? data.coins : [];
+  const majorSet = new Set(['BTC', 'ETH', 'SOL']);
+  const majors = coins.filter((c) => majorSet.has(c.symbol));
+  const alts = coins.filter((c) => !majorSet.has(c.symbol));
+
+  const mBox = el('cryptoMajors');
+  const aBox = el('cryptoAlts');
+  mBox.textContent = '';
+  aBox.textContent = '';
+  majors.forEach((c) => mBox.appendChild(makeCoinCard(c, false)));
+  alts.forEach((c) => aBox.appendChild(makeCoinCard(c, true)));
+  aBox.style.gridTemplateColumns = alts.length > 0 ? `repeat(${Math.min(4, alts.length)}, 1fr)` : '1fr';
 }
 
 function renderVolatility() {
-  const grid = el('volGrid');
-  if (!grid) return;
-  const snap = storage.getCache('volatility');
-  const list = snap?.data || [];
+  const left = el('volColLeft');
+  const right = el('volColRight');
+  if (!left || !right) return;
+  const list = storage.getCache('volatility')?.data || [];
+  const sig = JSON.stringify(list);
+  if (!shouldUpdate('volatility', sig)) return;
+
+  left.textContent = '';
+  right.textContent = '';
   if (list.length === 0) {
-    grid.textContent = 'Немає даних волатильності Binance Perp';
+    left.textContent = 'Немає даних волатильності Binance Perp';
     return;
   }
-  grid.innerHTML = '';
-  list.forEach((item, idx) => {
-    const row = document.createElement('div');
-    row.className = 'vol-item';
-    const sign = item.change24h >= 0 ? '+' : '';
-    const left = document.createElement('span');
-    left.className = 'vol-sym';
-    left.textContent = `${idx + 1}.${item.symbol}`;
-    const right = document.createElement('span');
-    right.textContent = `${item.volatilityPct.toFixed(1)}% (${sign}${item.change24h.toFixed(0)}%) $${item.quoteVolM}M`;
-    row.appendChild(left);
-    row.appendChild(right);
-    grid.appendChild(row);
+
+  list.slice(0, 10).forEach((item, idx) => {
+    const row = makeEl('div', 'vol-item');
+    const l = makeEl('span', 'vol-left');
+    l.appendChild(makeEl('span', 'vol-rank', `${idx + 1}.`));
+    l.appendChild(makeEl('span', '', item.symbol));
+    const chgVal = Number(item.change24h || 0);
+    const sign = chgVal >= 0 ? '+' : '-';
+    const r = makeEl('span', 'vol-right', `${item.volatilityPct.toFixed(1)}% (${sign}${Math.abs(chgVal).toFixed(0)}%) $${item.quoteVolM}M`);
+    row.appendChild(l);
+    row.appendChild(r);
+    if (idx < 5) left.appendChild(row);
+    else right.appendChild(row);
   });
 }
 
-function renderAgendaAndTodos() {
+function renderCalendar() {
   const box = el('agendaList');
-  box.innerHTML = '';
-
-  const todos = storage.getTodos();
-  for (const t of todos) {
-    const row = document.createElement('div');
-    row.className = `todo-item${t.done ? ' done' : ''}`;
-    row.innerHTML = `<span class="todo-box">${t.done ? '[✓]' : '[ ]'}</span><span class="todo-text"></span>`;
-    row.querySelector('.todo-text').textContent = t.text;
-    row.addEventListener('click', () => {
-      storage.toggleTodo(t.id);
-      renderAgendaAndTodos();
-    });
-    box.appendChild(row);
-  }
-
+  const ageEl = el('calAge');
   const calSnap = storage.getCache('calendar');
   const settings = storage.getSettings();
+  const nowMs = Date.now();
+
+  const rawItems = calSnap?.data?.items || [];
+  const upcoming = rawItems.filter((ev) => {
+    if (ev.allDay) return true;
+    const endMs = ev.endMs || ev.startMs;
+    return !endMs || endMs >= nowMs;
+  }).slice(0, 8);
+
+  const age = formatAgeLabel(calSnap?.savedAt);
+  const sig = JSON.stringify({ configured: Boolean(settings.gcalUrl), upcoming, age });
+  if (!shouldUpdate('calendar', sig)) return;
+
+  ageEl.textContent = age;
+  box.textContent = '';
+
   if (!settings.gcalUrl) {
-    const hint = document.createElement('div');
-    hint.className = 'empty-hint';
-    hint.textContent = 'Календар newagno665@gmail.com: додайте URL мосту в [⚙ НАЛАШТ.]';
-    box.appendChild(hint);
+    box.appendChild(makeEl('div', 'empty-hint', 'Додайте Apps Script URL у кнопці НАЛАШТ. (або через #gcal=...).'));
     return;
   }
-
-  const items = calSnap?.data?.items || [];
-  if (items.length === 0) {
-    const empty = document.createElement('div');
-    empty.className = 'empty-hint';
-    empty.textContent = 'Найближчих подій у Google Calendar немає.';
-    box.appendChild(empty);
+  if (upcoming.length === 0) {
+    box.appendChild(makeEl('div', 'empty-hint', 'Найближчих подій немає.'));
     return;
   }
 
   let lastGroup = '';
-  for (const ev of items.slice(0, 6)) {
+  for (const ev of upcoming) {
     if (ev.dayGroup && ev.dayGroup !== lastGroup) {
       lastGroup = ev.dayGroup;
-      const div = document.createElement('div');
-      div.className = 'day-divider';
-      div.textContent = lastGroup;
-      box.appendChild(div);
+      box.appendChild(makeEl('div', 'day-divider', lastGroup));
     }
-    const item = document.createElement('div');
-    item.className = 'cal-item';
-    item.innerHTML = `<span class="cal-time"></span> · <span class="cal-title"></span>`;
-    item.querySelector('.cal-time').textContent = ev.timeLabel || 'Подія';
-    item.querySelector('.cal-title').textContent = ev.title || '';
+    const item = makeEl('div', 'cal-item');
+    item.appendChild(makeEl('span', 'cal-time', ev.timeLabel || 'Подія'));
+    item.appendChild(document.createTextNode(` · ${ev.title || ''}`));
     box.appendChild(item);
   }
 }
@@ -297,19 +399,22 @@ function openPostModal(post) {
 
 function renderTelegram() {
   const settings = storage.getSettings();
+  const snap = storage.getCache(`tg_${settings.activeTg}`);
+  const posts = snap?.data || [];
+  const sig = JSON.stringify({ active: settings.activeTg, chs: settings.tgChannels, posts });
+  if (!shouldUpdate('telegram', sig)) return;
+
   const tabs = el('tgTabs');
-  tabs.innerHTML = '';
+  tabs.textContent = '';
   for (const ch of settings.tgChannels) {
-    const btn = document.createElement('button');
+    const btn = makeEl('button', `seg-btn${ch === settings.activeTg ? ' active' : ''}`, `@${ch}`);
     btn.type = 'button';
-    btn.className = `seg-btn${ch === settings.activeTg ? ' active' : ''}`;
-    btn.textContent = `@${ch}`;
     btn.addEventListener('click', async () => {
       storage.saveSettings({ activeTg: ch });
       renderTelegram();
       try {
-        const posts = await fetchTelegramPosts(ch, globalThis.fetch, storage.getSettings().gcalUrl);
-        storage.setCache(`tg_${ch}`, posts);
+        const fetched = await fetchTelegramPosts(ch, globalThis.fetch, storage.getSettings().gcalUrl);
+        storage.setCache(`tg_${ch}`, fetched);
         renderTelegram();
       } catch {
         // Keep cached channel posts offline
@@ -319,28 +424,17 @@ function renderTelegram() {
   }
 
   const list = el('tgList');
-  list.innerHTML = '';
-  const snap = storage.getCache(`tg_${settings.activeTg}`);
-  const posts = snap?.data || [];
+  list.textContent = '';
   if (posts.length === 0) {
-    const empty = document.createElement('div');
-    empty.className = 'empty-hint';
-    empty.textContent = `Немає завантажених постів @${settings.activeTg}. Натисніть ↻ ОНОВИТИ.`;
-    list.appendChild(empty);
+    list.appendChild(makeEl('div', 'empty-hint', `Немає постів @${settings.activeTg}. Натисніть ОНОВИТИ.`));
     return;
   }
 
   for (const post of posts.slice(0, 5)) {
-    const btn = document.createElement('button');
+    const btn = makeEl('button', 'tg-item');
     btn.type = 'button';
-    btn.className = 'tg-item';
-    const tm = document.createElement('span');
-    tm.className = 'tg-time';
-    tm.textContent = post.timeLabel;
-    const tx = document.createElement('span');
-    tx.textContent = post.preview;
-    btn.appendChild(tm);
-    btn.appendChild(tx);
+    btn.appendChild(makeEl('span', 'tg-time', post.timeLabel));
+    btn.appendChild(document.createTextNode(post.preview));
     btn.addEventListener('click', () => openPostModal(post));
     list.appendChild(btn);
   }
@@ -350,19 +444,19 @@ function updateSyncBadge(anySuccess) {
   const badge = el('syncStatus');
   const latest = storage.getCache('weather')?.savedAt || storage.getCache('crypto')?.savedAt;
   if (anySuccess) {
-    const hm = new Intl.DateTimeFormat('uk-UA', {
-      hour: '2-digit',
-      minute: '2-digit',
-      timeZone: 'Europe/Bucharest',
-    }).format(new Date());
-    badge.textContent = `ОНОВЛ. ${hm}`;
-    badge.classList.remove('offline');
+    const txt = `ОНОВЛ. ${formatHmBucharest(Date.now())}`;
+    if (shouldUpdate('sync', txt)) {
+      badge.textContent = txt;
+      badge.classList.remove('offline');
+    }
   } else if (latest) {
-    const mins = Math.max(1, Math.round((Date.now() - latest) / 60000));
-    const age = mins >= 60 ? `${Math.round(mins / 60)} год` : `${mins} хв`;
-    badge.textContent = `ОФЛАЙН · ${age}`;
-    badge.classList.add('offline');
-  } else {
+    const age = formatAgeLabel(latest) || 'кеш';
+    const txt = `ОФЛАЙН · ${age}`;
+    if (shouldUpdate('sync', txt)) {
+      badge.textContent = txt;
+      badge.classList.add('offline');
+    }
+  } else if (shouldUpdate('sync', 'ОФЛАЙН')) {
     badge.textContent = 'ОФЛАЙН';
     badge.classList.add('offline');
   }
@@ -370,78 +464,166 @@ function updateSyncBadge(anySuccess) {
 
 function renderAllFromCache() {
   renderWeatherAndAqi();
-  renderMetar();
+  renderMetar(false);
   renderBus241();
   renderCrypto();
   renderVolatility();
-  renderAgendaAndTodos();
+  renderCalendar();
   renderTelegram();
 }
 
+function mergeBridgePayload(data, settings) {
+  let ok = 0;
+  if (Array.isArray(data.metar)) {
+    const lrop = data.metar.find((m) => m && m.icaoId === 'LROP' && m.rawOb);
+    if (lrop) {
+      storage.setCache('metar', { stations: { LROP: lrop.rawOb }, isFallbackModel: false });
+      renderMetar(false);
+      ok += 1;
+    }
+  }
+  if (data.bus && Array.isArray(data.bus.lines)) {
+    storage.setCache('bus241_live', parseBusArrivalsPayload(data.bus));
+    renderBus241();
+    ok += 1;
+  }
+  if (data.calendar && Array.isArray(data.calendar.items)) {
+    storage.setCache('calendar', { configured: true, items: data.calendar.items });
+    renderCalendar();
+    ok += 1;
+  }
+  if (data.volatility) {
+    if (Array.isArray(data.volatility.top10) && data.volatility.top10.length > 0) {
+      storage.setCache('volatility', data.volatility.top10);
+      renderVolatility();
+      ok += 1;
+    }
+    if (Array.isArray(data.volatility.coins) && data.volatility.coins.length > 0) {
+      const prev = storage.getCache('crypto')?.data || {};
+      storage.setCache('crypto', { ...prev, coins: data.volatility.coins });
+      renderCrypto();
+      ok += 1;
+    }
+  }
+  if (data.tg && typeof data.tg === 'object') {
+    for (const ch of settings.tgChannels) {
+      if (Array.isArray(data.tg[ch]) && data.tg[ch].length > 0) {
+        storage.setCache(`tg_${ch}`, data.tg[ch]);
+      }
+    }
+    renderTelegram();
+    ok += 1;
+  }
+  return ok;
+}
+
 async function refreshAll() {
+  if (isRefreshing) return;
+  isRefreshing = true;
+  lastRefreshAt = Date.now();
   const badge = el('syncStatus');
-  badge.textContent = 'ОНОВЛЕННЯ…';
+  badge.textContent = 'ОНОВЛЕННЯ...';
+  lastKeys.delete('sync');
+
   const settings = storage.getSettings();
   let okCount = 0;
 
-  const track = (promise, onOk) =>
+  const track = (promise, onOk, onErr) =>
     promise
       .then((val) => {
         onOk(val);
         okCount += 1;
         updateSyncBadge(true);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (onErr) onErr();
+      });
 
-  const tasks = [
-    track(fetchWeatherBucharest(), (v) => { storage.setCache('weather', v); renderWeatherAndAqi(); }),
-    track(fetchAirQualityBucharest(), (v) => { storage.setCache('aqi', v); renderWeatherAndAqi(); }),
-    track(fetchMetarBucharest(globalThis.fetch, settings.gcalUrl), (v) => { storage.setCache('metar', v); renderMetar(); }),
-    track(fetchBus241DrumulBinelui(globalThis.fetch, settings.gcalUrl), (v) => { storage.setCache('bus241', v); renderBus241(); }),
-    track(fetchCryptoPulse(), (v) => { storage.setCache('crypto', v); renderCrypto(); }),
-    track(fetchVolatilityTop10(), (v) => { storage.setCache('volatility', v); renderVolatility(); }),
-    track(fetchTelegramPosts(settings.activeTg, globalThis.fetch, settings.gcalUrl), (v) => {
-      storage.setCache(`tg_${settings.activeTg}`, v);
-      renderTelegram();
-    }),
-  ];
+  try {
+    const tasks = [
+      track(fetchWeatherBucharest(), (v) => { storage.setCache('weather', v); renderWeatherAndAqi(); }),
+      track(fetchAirQualityBucharest(), (v) => { storage.setCache('aqi', v); renderWeatherAndAqi(); }),
+    ];
 
-  if (settings.gcalUrl) {
-    tasks.push(
-      track(fetchCalendarAgenda(settings.gcalUrl), (v) => {
-        storage.setCache('calendar', v);
-        renderAgendaAndTodos();
-      })
-    );
+    let usedBridge = false;
+    if (isValidAppsScriptUrl(settings.gcalUrl)) {
+      const bridgeTask = fetchAllViaBridge(settings.gcalUrl, settings.tgChannels)
+        .then((bundle) => {
+          if (bundle) {
+            usedBridge = true;
+            okCount += mergeBridgePayload(bundle, settings);
+            updateSyncBadge(true);
+          }
+          return bundle;
+        })
+        .catch(() => null);
+
+      tasks.push(
+        bridgeTask.then(async (bundle) => {
+          if (bundle) {
+            await track(fetchSentimentOnly(), (s) => {
+              const prev = storage.getCache('crypto')?.data || {};
+              const coins = (prev.coins || []).map((c) => ({
+                ...c,
+                fundingRate: s.fundMap?.[`${c.symbol}USDT`] ?? c.fundingRate ?? null,
+              }));
+              storage.setCache('crypto', {
+                ...prev,
+                coins,
+                fearGreedToday: s.fearGreedToday ?? prev.fearGreedToday ?? null,
+                fearGreedYesterday: s.fearGreedYesterday ?? prev.fearGreedYesterday ?? null,
+                btcDominance: s.btcDominance ?? prev.btcDominance ?? null,
+              });
+              renderCrypto();
+            });
+            return;
+          }
+          await Promise.allSettled([
+            track(fetchMetarBucharest(globalThis.fetch, settings.gcalUrl), (v) => { storage.setCache('metar', v); renderMetar(false); }, () => renderMetar(true)),
+            track(fetchBus241DrumulBinelui(globalThis.fetch, settings.gcalUrl), (v) => { storage.setCache('bus241_live', v); renderBus241(); }),
+            track(fetchCryptoPulse(), (v) => {
+              storage.setCache('crypto', v);
+              if (Array.isArray(v.top10) && v.top10.length > 0) storage.setCache('volatility', v.top10);
+              renderCrypto();
+              renderVolatility();
+            }),
+            track(fetchCalendarAgenda(settings.gcalUrl), (v) => { storage.setCache('calendar', v); renderCalendar(); }),
+            track(fetchTelegramPosts(settings.activeTg, globalThis.fetch, settings.gcalUrl), (v) => {
+              storage.setCache(`tg_${settings.activeTg}`, v);
+              renderTelegram();
+            }),
+          ]);
+        })
+      );
+    } else {
+      tasks.push(
+        track(fetchMetarBucharest(globalThis.fetch, ''), (v) => { storage.setCache('metar', v); renderMetar(false); }, () => renderMetar(true)),
+        track(fetchBus241DrumulBinelui(globalThis.fetch, ''), (v) => { storage.setCache('bus241_live', v); renderBus241(); }),
+        track(fetchCryptoPulse(), (v) => {
+          storage.setCache('crypto', v);
+          if (Array.isArray(v.top10) && v.top10.length > 0) storage.setCache('volatility', v.top10);
+          renderCrypto();
+          renderVolatility();
+        }),
+        track(fetchTelegramPosts(settings.activeTg, globalThis.fetch, ''), (v) => {
+          storage.setCache(`tg_${settings.activeTg}`, v);
+          renderTelegram();
+        })
+      );
+    }
+
+    await Promise.allSettled(tasks);
+    if (!usedBridge && !storage.getCache('metar')?.data?.stations?.LROP) {
+      renderMetar(true);
+    }
+    updateSyncBadge(okCount > 0);
+  } finally {
+    isRefreshing = false;
   }
-
-  await Promise.allSettled(tasks);
-  updateSyncBadge(okCount > 0);
 }
 
 function wireEvents() {
   el('btnRefresh').addEventListener('click', () => refreshAll());
-
-  el('btnToggleAddTodo').addEventListener('click', () => {
-    const form = el('todoForm');
-    form.classList.toggle('hidden');
-    if (!form.classList.contains('hidden')) el('todoInput').focus();
-  });
-
-  el('todoForm').addEventListener('submit', (e) => {
-    e.preventDefault();
-    const input = el('todoInput');
-    if (storage.addTodo(input.value)) {
-      input.value = '';
-      el('todoForm').classList.add('hidden');
-      renderAgendaAndTodos();
-    }
-  });
-
-  el('btnClearDone').addEventListener('click', () => {
-    storage.clearDoneTodos();
-    renderAgendaAndTodos();
-  });
 
   el('btnClosePost').addEventListener('click', () => {
     el('postModal').classList.add('hidden');
@@ -462,19 +644,45 @@ function wireEvents() {
     e.preventDefault();
     const channels = el('inputTgChannels').value.split(',');
     const gcalUrl = el('inputGcalUrl').value.trim();
+    if (gcalUrl && !isValidAppsScriptUrl(gcalUrl)) {
+      alert('Вставте коректний https://script.google.com/macros/s/... URL.');
+      return;
+    }
     storage.saveSettings({ tgChannels: channels, gcalUrl });
     el('settingsModal').classList.add('hidden');
     refreshAll();
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && Date.now() - lastRefreshAt > 10 * 60 * 1000) {
+      refreshAll();
+    }
   });
 }
 
 function init() {
   absorbUrlHashConfig();
   updateClockAndUtc();
-  setInterval(updateClockAndUtc, 60000);
   wireEvents();
   renderAllFromCache();
+
+  fetchBus241Timetable()
+    .then((tt) => {
+      storage.setCache('bus241_tt', tt);
+      renderBus241();
+    })
+    .catch(() => {});
+
   refreshAll();
+
+  setInterval(() => {
+    updateClockAndUtc();
+    renderBus241();
+  }, 60 * 1000);
+
+  setInterval(() => {
+    refreshAll();
+  }, 10 * 60 * 1000);
 
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});

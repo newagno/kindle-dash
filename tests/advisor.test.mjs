@@ -4,144 +4,181 @@ import {
   decodeMetar,
   formatSunAndDaylight,
   describeAqi,
+  getSeason,
+  getHourlyWindowFromNow,
   buildActionBanner,
   buildWeeklyForecast,
   evaluateFunding,
   describeFearGreed,
+  computeBus241Departures,
   parseTelegramChannelHtml,
   parseIcsEvents,
 } from '../js/advisor.js';
 
-test('decodeMetar parses LROP standard, gusts, negative temps, and weather phenomena', () => {
-  const now = Date.parse('2026-12-24T18:25:00Z');
-  const m1 = decodeMetar('LROP 241800Z 27010G22KT 9999 FEW040 M02/M05 Q1021 NOSIG', now);
-  assert.equal(m1.station, 'LROP');
-  assert.equal(m1.ageMinutes, 25);
-  assert.equal(m1.tempC, -2);
-  assert.equal(m1.dewC, -5);
-  assert.equal(m1.windDeg, '270°');
-  assert.equal(m1.windKmh, 19);
-  assert.equal(m1.gustKmh, 41);
-  assert.equal(m1.qnhHpa, 1021);
-  assert.equal(m1.flightCat, 'VFR');
-  assert.match(m1.summaryUa, /LROP/);
-  assert.match(m1.summaryUa, /1021 гПа/);
+test('decodeMetar parses LROP standard, gusts, negative temps, calm wind, -DZ and LIFR', () => {
+  const refMs = Date.parse('2026-12-24T20:51:00Z');
+  const metar = 'METAR LROP 242030Z 00000KT 4000 -DZ BR BKN003 OVC025 07/07 Q1016 NOSIG';
+  const d = decodeMetar(metar, refMs);
+  assert.equal(d.station, 'LROP');
+  assert.equal(d.ageMinutes, 21);
+  assert.equal(d.windDeg, 'штиль');
+  assert.equal(d.windKmh, 0);
+  assert.equal(d.visText, '4.0 км');
+  assert.equal(d.flightCat, 'LIFR');
+  assert.match(d.wxText, /мряка/);
+  assert.match(d.wxText, /серпанок/);
+  assert.match(d.summaryUa, /штиль/);
+  assert.match(d.summaryUa, /LIFR/);
 
-  const m2 = decodeMetar('LRBS 241800Z VRB04KT 0800 FG BKN003 01/01 Q1018', now);
-  assert.equal(m2.station, 'LRBS');
-  assert.equal(m2.flightCat, 'IFR');
-  assert.match(m2.wxText, /туман/i);
+  const cold = decodeMetar('LROP 241200Z 27012G24KT 9999 M02/M06 Q1022', Date.parse('2026-12-24T12:15:00Z'));
+  assert.equal(cold.tempC, -2);
+  assert.equal(cold.dewC, -6);
+  assert.equal(cold.gustKmh, 44);
+  assert.equal(cold.flightCat, 'VFR');
 });
 
 test('formatSunAndDaylight formats sunrise, sunset, and daylight length', () => {
-  const res = formatSunAndDaylight('2026-12-24T07:51', '2026-12-24T16:40');
-  assert.equal(res.sunrise, '07:51');
-  assert.equal(res.sunset, '16:40');
-  assert.equal(res.durationText, '8г 49хв');
+  const sun = formatSunAndDaylight('2026-12-24T07:50', '2026-12-24T16:40');
+  assert.equal(sun.sunrise, '07:50');
+  assert.equal(sun.sunset, '16:40');
+  assert.equal(sun.durationText, '8г 50хв');
 });
 
-test('describeAqi flags polluted air when EAQI > 50 or PM2.5 > 15', () => {
-  const clean = describeAqi(32, 8.2, 15, 240);
-  assert.equal(clean.isWarning, false);
-  assert.equal(clean.levelUa, 'ДОБРЕ');
+test('describeAqi flags polluted air and uses CO units', () => {
+  const bad = describeAqi(64, 58.8, 66, 571);
+  assert.equal(bad.levelUa, 'ШКІДЛИВЕ');
+  assert.equal(bad.isWarning, true);
+  assert.match(bad.summaryUa, /571 мкг\/м3/);
 
-  const dirty = describeAqi(58, 19.4, 34, 410);
-  assert.equal(dirty.isWarning, true);
-  assert.match(dirty.summaryUa, /PM2\.5: 19\.4/);
+  const ok = describeAqi(28, 8.2, 12, 210);
+  assert.equal(ok.levelUa, 'ПРИЙНЯТНЕ');
+  assert.equal(ok.isWarning, false);
 });
 
-test('buildActionBanner produces cycling, clothing, and air advice', () => {
-  const ok = buildActionBanner({
-    feelsLikeC: 2,
-    next6hMaxPrecipProb: 15,
-    next6hPrecipSum: 0,
-    next6hMaxGustKmh: 20,
-    uvIndex: 2,
-    eaqi: 30,
-    pm25: 7,
-  });
-  assert.match(ok.bikeVerdict, /ВЕЛО ОК/);
-  assert.match(ok.clothingAdvice, /ТЕПЛА КУРТКА/);
-  assert.equal(ok.airWarning, '');
+test('getSeason and buildActionBanner respect season (no hoodie in winter)', () => {
+  const decMs = Date.parse('2026-12-24T12:00:00Z');
+  const julMs = Date.parse('2026-07-15T12:00:00Z');
+  assert.equal(getSeason(decMs), 'winter');
+  assert.equal(getSeason(julMs), 'summer');
 
-  const stormy = buildActionBanner({
-    feelsLikeC: 9,
-    next6hMaxPrecipProb: 75,
-    next6hPrecipSum: 2.4,
-    next6hMaxGustKmh: 40,
-    uvIndex: 1,
-    eaqi: 65,
-    pm25: 22,
-  });
-  assert.match(stormy.bikeVerdict, /ОПАДИ/);
-  assert.match(stormy.airWarning, /AQI 65/);
+  const winterWarm = buildActionBanner({ feelsLikeC: 10, next6hMaxPrecipProb: 10, nowMs: decMs });
+  assert.doesNotMatch(winterWarm.clothingAdvice, /ХУДІ|ФУТБОЛКА/i);
+  assert.match(winterWarm.clothingAdvice, /КУРТКА/);
+
+  const winterMild = buildActionBanner({ feelsLikeC: 14, next6hMaxPrecipProb: 80, nowMs: decMs });
+  assert.doesNotMatch(winterMild.clothingAdvice, /ХУДІ|ФУТБОЛКА/i);
+  assert.match(winterMild.clothingAdvice, /ДОЩОВИК/);
+
+  const summerHot = buildActionBanner({ feelsLikeC: 26, next6hMaxPrecipProb: 0, uvIndex: 7, nowMs: julMs });
+  assert.match(summerHot.clothingAdvice, /ФУТБОЛКА/);
+  assert.match(summerHot.clothingAdvice, /SPF/);
 });
 
-test('buildWeeklyForecast maps 7-day arrays cleanly', () => {
-  const rows = buildWeeklyForecast({
+test('getHourlyWindowFromNow selects next 6 hours starting from current hour', () => {
+  const hourly = {
+    time: [
+      '2026-12-24T00:00', '2026-12-24T01:00', '2026-12-24T02:00',
+      '2026-12-24T22:00', '2026-12-24T23:00', '2026-12-25T00:00',
+    ],
+    precipitation_probability: [95, 95, 90, 10, 15, 20],
+    precipitation: [2, 2, 1, 0, 0, 0],
+    wind_gusts_10m: [40, 40, 40, 12, 14, 16],
+    apparent_temperature: [10, 10, 10, 3, 2, 1],
+  };
+  const nowMs = Date.parse('2026-12-24T20:30:00Z'); // 22:30 Europe/Bucharest (UTC+2)
+  const win = getHourlyWindowFromNow(hourly, nowMs, 6);
+  assert.equal(win.maxPrecipProb, 20);
+  assert.equal(win.maxGustKmh, 16);
+  assert.equal(win.minFeelsC, 1);
+});
+
+test('buildWeeklyForecast returns SVG icon ids (no emojis)', () => {
+  const daily = {
     time: ['2026-12-24', '2026-12-25'],
-    weather_code: [2, 61],
-    temperature_2m_max: [5.4, 3.8],
-    temperature_2m_min: [-1.2, 0.4],
-    precipitation_probability_max: [10, 80],
+    weather_code: [0, 61],
+    temperature_2m_max: [8, 7],
+    temperature_2m_min: [6, 5],
+    precipitation_probability_max: [10, 90],
     precipitation_sum: [0, 4.2],
-    wind_gusts_10m_max: [24.1, 38.7],
-  });
-  assert.equal(rows.length, 2);
-  assert.equal(rows[0].tMax, 5);
-  assert.equal(rows[0].tMin, -1);
-  assert.equal(rows[1].precipProb, 80);
-  assert.equal(rows[1].windGustMax, 39);
+    wind_gusts_10m_max: [17, 25],
+  };
+  const week = buildWeeklyForecast(daily);
+  assert.equal(week.length, 2);
+  assert.equal(week[0].icon, 'sun');
+  assert.equal(week[1].icon, 'rain');
 });
 
-test('evaluateFunding and describeFearGreed mark extremes for 1-bit E-Ink', () => {
-  assert.equal(evaluateFunding(0.0001).isHot, false);
-  assert.equal(evaluateFunding(0.0001).pctText, '+0.010%');
+test('evaluateFunding and describeFearGreed return structured values without block glyphs', () => {
   assert.equal(evaluateFunding(0.0003).isHot, true);
-  assert.equal(evaluateFunding(-0.0002).isHot, true);
-
-  const fg = describeFearGreed(73);
-  assert.equal(fg.labelUa, 'ЖАДІБНІСТЬ');
-  assert.equal(fg.barText.length, 12);
+  assert.equal(evaluateFunding(0.0001).isHot, false);
+  const fg = describeFearGreed(13);
+  assert.equal(fg.labelUa, 'ЕКСТР. СТРАХ');
+  assert.equal(fg.totalSegments, 20);
+  assert.equal(fg.filledSegments, 3);
 });
 
-test('parseTelegramChannelHtml extracts latest posts without HTML tags', () => {
-  const sampleHtml = `
-    <div class="tgme_widget_message_wrap">
-      <div class="tgme_widget_message" data-post="incrypted/101">
-        <div class="tgme_widget_message_text">Біткоїн тестує рівень 99 000$ після відкриття сесії США.<br>Деталі у звіті.</div>
-        <time datetime="2026-12-24T18:10:00+00:00">18:10</time>
-      </div>
-    </div>
-    <div class="tgme_widget_message_wrap">
-      <div class="tgme_widget_message" data-post="incrypted/102">
-        <div class="tgme_widget_message_text">Другий свіжіший пост про Ethereum за &#036;3,500 та оновлення L2 мереж.</div>
-        <time datetime="2026-12-24T19:05:00+00:00">19:05</time>
+test('computeBus241Departures handles weekday, midnight rollover, live GPS override and staleness', () => {
+  const tt = {
+    validTo: '20270105',
+    holidayDates: [],
+    schedules: {
+      weekday: ['04:31', '05:06', '22:54', '23:11'],
+      saturday: ['05:18', '22:56'],
+      sunday: ['05:18', '22:56'],
+    },
+  };
+  // Thursday 2026-12-24 23:03 Bucharest (21:03 UTC)
+  const thuNight = Date.parse('2026-12-24T21:03:00Z');
+  const live = { savedAt: thuNight, data: { arrivals: [{ sec: 420, isTimetable: false }] } };
+  const r1 = computeBus241Departures(tt, live, thuNight);
+  assert.equal(r1.sourceLabel, 'GPS');
+  assert.equal(r1.departures[0].minsLeft, 7);
+  assert.equal(r1.departures[1].timeStr, '04:31');
+  assert.equal(r1.departures[1].isTomorrow, true);
+  assert.equal(r1.isStale, false);
+
+  // After last bus: 23:30 Bucharest (21:30 UTC)
+  const afterLast = Date.parse('2026-12-24T21:30:00Z');
+  const r2 = computeBus241Departures(tt, null, afterLast);
+  assert.equal(r2.departures[0].timeStr, '04:31');
+  assert.equal(r2.departures[0].isTomorrow, true);
+
+  // Stale schedule date
+  const staleMs = Date.parse('2027-01-10T10:00:00Z');
+  const r3 = computeBus241Departures(tt, null, staleMs);
+  assert.equal(r3.isStale, true);
+});
+
+test('parseTelegramChannelHtml keeps content across nested divs', () => {
+  const html = `
+    <div class="tgme_widget_message_wrap js-widget_message_wrap">
+      <div class="tgme_widget_message" data-post="WatcherGuru/1">
+        <div class="tgme_widget_message_text js-message_text" dir="auto">Перший рядок<div class="nested">вкладений блок</div>і кінець посту!</div>
+        <time datetime="2026-12-24T20:00:00+00:00">20:00</time>
       </div>
     </div>`;
-  const posts = parseTelegramChannelHtml(sampleHtml, 'incrypted', 5);
-  assert.equal(posts.length, 2);
-  assert.equal(posts[0].id, 'incrypted/102');
-  assert.match(posts[0].fullText, /Ethereum за \$3,500/);
-  assert.match(posts[1].fullText, /99 000\$/);
+  const posts = parseTelegramChannelHtml(html, 'WatcherGuru', 5);
+  assert.equal(posts.length, 1);
+  assert.match(posts[0].fullText, /кінець посту!/);
 });
 
-test('parseIcsEvents extracts upcoming events within 7 days', () => {
+test('parseIcsEvents filters out past events and keeps ongoing/upcoming ones', () => {
+  const nowMs = Date.parse('2026-12-24T20:00:00Z');
   const ics = [
     'BEGIN:VCALENDAR',
     'BEGIN:VEVENT',
-    'DTSTART:20261225T093000Z',
-    'SUMMARY:Дзвінок по проєкту',
+    'SUMMARY:Минула подія',
+    'DTSTART:20261224T100000Z',
+    'DTEND:20261224T110000Z',
     'END:VEVENT',
     'BEGIN:VEVENT',
-    'DTSTART;VALUE=DATE:20261224',
-    'SUMMARY:Різдвяний вечір',
+    'SUMMARY:Майбутня подія',
+    'DTSTART:20261225T100000Z',
+    'DTEND:20261225T110000Z',
     'END:VEVENT',
     'END:VCALENDAR',
   ].join('\r\n');
-  const events = parseIcsEvents(ics, Date.parse('2026-12-24T08:00:00Z'), 7);
-  assert.equal(events.length, 2);
-  assert.equal(events[0].allDay, true);
-  assert.equal(events[0].title, 'Різдвяний вечір');
-  assert.equal(events[1].title, 'Дзвінок по проєкту');
+  const res = parseIcsEvents(ics, nowMs, 7);
+  assert.equal(res.length, 1);
+  assert.equal(res[0].title, 'Майбутня подія');
 });

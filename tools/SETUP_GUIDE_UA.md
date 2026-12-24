@@ -1,48 +1,41 @@
 # Швидкий запуск Kindle E-Ink Термінала (Бухарест · Paperwhite 11)
 
-## 1. Публікація на GitHub Pages (безкоштовно, 1 хвилина)
+## 1. Публікація на GitHub Pages
 
-1. Створіть новий публічний репозиторій на GitHub (наприклад, `kindle-dash`).
-2. Запушіть вміст папки `C:\D\Learn\1PROJECTS\EBook\kindle-dashboard`:
-   ```powershell
-   cd C:\D\Learn\1PROJECTS\EBook\kindle-dashboard
-   git init
-   git add .
-   git commit -m "feat: Kindle Paperwhite 11 E-Ink dashboard"
-   git branch -M main
-   git remote add origin https://github.com/newagno/kindle-dash.git
-   git push -u origin main
-   ```
-3. У репозиторії на GitHub відкрийте **Settings → Pages → Source: Deploy from a branch → `main` / `/ (root)` → Save**.
-4. За ~40 секунд ваш дашборд буде доступний за адресою `https://newagno.github.io/kindle-dash/`.
+1. Push у ваш репозиторій (`main` → **Settings → Pages → Deploy from a branch → `main` / `/ (root)`**).
+2. Дашборд доступний за адресою `https://<ВАШ_ЛОГІН>.github.io/<REPO>/`.
+3. **Ніколи не додавайте токен чи URL Apps Script у файли репозиторію** — GitHub Pages (безкоштовний план) потребує публічного репо.
 
 ---
 
-## 2. Підключення календаря `newagno665@gmail.com` + прямого METAR і Telegram (1 хвилина)
+## 2. Оновлення Google Apps Script (`mode=all` + безпечний токен)
 
-Один і той самий легкий скрипт `google-calendar-bridge.gs` у вашому Google Apps Script одночасно вирішує **три задачі** без сторонніх CORS-проксі:
-- тягне події та задачі з Google Calendar `newagno665@gmail.com`;
-- бере офіційний авіаційний **METAR `LROP`/`LRBS`** напряму з `aviationweather.gov`;
-- бере свіжі пости ваших **Telegram-каналів** (`t.me/s/...`) напряму з серверів Google без лімітів публічних проксі.
+Один скрипт `tools/google-calendar-bridge.gs` віддає **одним запитом** (`?mode=all`):
+- події Google Calendar (без святкових та минулих) і задачі Google Tasks;
+- реальний **METAR LROP** (без вигаданої моделі);
+- живий статус **автобуса 241** (`stop=10900` Drumul Binelui);
+- **7 крипто-активів + Топ-10 волатильності** з Binance Futures;
+- свіжі пости ваших **4 Telegram-каналів**.
 
-1. Відкрийте **https://script.google.com** під акаунтом **`newagno665@gmail.com`** → натисніть **New project**.
-2. Вставте код із файлу [`google-calendar-bridge.gs`](./google-calendar-bridge.gs).
-3. У рядку `const SECRET_TOKEN = '...'` придумайте будь-який свій пароль (наприклад, `ro_kindle_9941`).
-4. *(За бажанням, щоб підтягувалися також Google Tasks)*: зліва натисніть **Services (`+`)** → оберіть **Tasks API** → **Add**.
-5. Натисніть **Deploy → New deployment** → іконка шестерні **Web app**:
-   - *Execute as:* **`Me (newagno665@gmail.com)`**
-   - *Who has access:* **`Anyone`**
-   - Натисніть **Deploy** та дозвольте доступ своєму скрипту до вашого календаря.
-6. Скопіюйте отриманий `Web app URL` і додайте в кінці `?token=ro_kindle_9941`:
-   `https://script.google.com/macros/s/AKfycb.../exec?token=ro_kindle_9941`
-7. На Kindle відкрийте дашборд → натисніть **`[ ⚙ НАЛАШТ. ]`** → вставте посилання *(або відкрийте один раз `https://<ВАШ_ЛОГІН>.github.io/kindle-dash/#gcal=<URL>` — дашборд сам збереже його в `localStorage` і прибере з адресного рядка!)*.
-
-> **Альтернатива без Apps Script:** можна просто взяти *Secret address in iCal format (`.ics`)* у налаштуваннях Google Calendar і вставити її в те саме поле `[ ⚙ НАЛАШТ. ]` — дашборд автоматично розпізнає формат `.ics`!
+Кроки:
+1. Відкрийте **https://script.google.com** → ваш проєкт.
+2. Замініть код вмістом [`google-calendar-bridge.gs`](./google-calendar-bridge.gs).
+3. Змініть `SECRET_TOKEN` на **новий довгий випадковий рядок (32+ символи)**.
+4. У **Project Settings** виставте *Time zone:* `Europe/Bucharest`.
+5. **Deploy → Manage deployments → Edit → Version: New version → Deploy**.
+6. *(Опційно)* У **Triggers** додайте time-driven тригер кожні **5–10 хв** на `warmCache`, щоб Kindle отримував дані миттєво.
 
 ---
 
-## 3. Корисні фішки на самому Kindle Paperwhite 11
+## 3. Підключення на Kindle без ручного вводу довгого URL
 
-- **Закладка в 1 тап:** відкрийте `⋮ → Web Browser` → введіть адресу вашого GitHub Pages → `⋮ → Bookmark this page`.
-- **Читання офлайн:** щойно сторінка відкрилася хоча б раз по Wi-Fi або хотспоту з S25 Ultra, `Service Worker` і `localStorage` запам'ятовують погоду на тиждень, METAR `LROP/LRBS`, крипту, календар і повні тексти новин Telegram. Ви можете увімкнути **Режим польоту**, а закладка все одно відкриватиметься!
-- **Настільний режим (щоб екран не гаснув на робочому столі):** на головному екрані бібліотеки Kindle введіть у рядок пошуку **`~ds`** і натисніть Enter — автоблокування екрана вимкнеться до наступного перезавантаження Kindle.
+1. Створіть коротке посилання (наприклад через власний alias/bit.ly), яке веде на:
+   `https://<ВАШ_ЛОГІН>.github.io/<REPO>/#gcal=https://script.google.com/macros/s/<DEPLOY_ID>/exec?token=<НОВИЙ_ТОКЕН>`
+2. Відкрийте це коротке посилання один раз у браузері Kindle — дашборд збереже URL у `localStorage` і сам прибере `#gcal=...` з адресного рядка.
+3. Перевірте відображення іконок на сторінці `glyph-test.html` (кнопка **ТЕСТ СИМВОЛІВ** у налаштуваннях).
+
+---
+
+## 4. Автобус 241 (GTFS-розклад)
+
+Статичний розклад лежить у `data/bus241.json` (зупинка `10900`, маршрут `620`) і оновлюється автоматично раз на тиждень через GitHub Actions (або вручну командою `npm run build:bus`).

@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>E-Ink Термінал · Бухарест</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="stylesheet" href="./styles/eink.css">
+</head>
+<body>
+  <main class="page">
+    <!-- ЗОНА 1: ШАПКА -->
+    <header class="zone header-zone">
+      <div class="clock-block">
+        <div class="clock-row">
+          <span id="clockTime" class="clock-time">--:--</span>
+          <span id="clockDate" class="clock-date">---</span>
+        </div>
+        <div id="utcCountdown" class="sub-meta">UTC свічка: --г --хв</div>
+      </div>
+      <div class="status-block">
+        <div class="loc-row">
+          <strong id="locTitle">БУХАРЕСТ · LROP</strong>
+          <span id="syncStatus" class="sync-badge">ОНОВЛЕННЯ…</span>
+        </div>
+        <div class="btn-row">
+          <button id="btnRefresh" type="button" class="eink-btn">↻ ОНОВИТИ</button>
+          <button id="btnSettings" type="button" class="eink-btn">⚙ НАЛАШТ.</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- ЗОНА 2: ПОГОДА НА ТИЖДЕНЬ + СОНЦЕ + ЯКІСТЬ ПОВІТРЯ + METAR -->
+    <section class="zone weather-zone">
+      <div id="actionBanner" class="action-banner">ЗАВАНТАЖЕННЯ ПОГОДИ БУХАРЕСТА…</div>
+
+      <div class="current-grid">
+        <div class="cur-temp-box">
+          <span id="curTemp" class="cur-temp">--°</span>
+          <span id="curFeels" class="cur-feels">відчув. --°</span>
+        </div>
+        <div class="cur-details">
+          <div id="curWindUv">Вітер: -- км/г · UV: -</div>
+          <div id="sunRow" class="sun-row">☀ Схід: --:-- · Захід: --:-- (день --г --хв)</div>
+          <div id="aqiRow" class="aqi-row">🍃 Повітря: AQI --</div>
+        </div>
+      </div>
+
+      <div id="weeklyGrid" class="weekly-grid" aria-label="Прогноз на 7 днів"></div>
+
+      <div class="metar-box">
+        <div class="metar-head">
+          <span class="metar-title">✈ АВІА-МЕТЕО METAR:</span>
+          <div class="seg-group">
+            <button type="button" class="seg-btn active" data-metar="LROP">LROP Отопені</button>
+            <button type="button" class="seg-btn" data-metar="LRBS">LRBS Беняса</button>
+          </div>
+        </div>
+        <div id="metarDecoded" class="metar-decoded">Очікування зведення LROP…</div>
+        <code id="metarRaw" class="metar-raw">LROP ----</code>
+      </div>
+    </section>
+
+    <!-- ЗОНА 3: КРИПТО-ПУЛЬС ТА FEAR & GREED -->
+    <section class="zone crypto-zone">
+      <div class="fng-col">
+        <div class="sec-label">FEAR &amp; GREED</div>
+        <div id="fngMain" class="fng-main">-- · ---</div>
+        <div id="fngBar" class="fng-bar">░░░░░░░░░░░░</div>
+        <div id="fngSub" class="fng-sub">Вчора: -- · BTC.D: --%</div>
+      </div>
+      <div class="tickers-col">
+        <table class="crypto-table">
+          <thead>
+            <tr>
+              <th>АКТИВ</th>
+              <th>ЦІНА $</th>
+              <th>24Г %</th>
+              <th>FUND 8H</th>
+            </tr>
+          </thead>
+          <tbody id="cryptoBody">
+            <tr><td>BTC</td><td>--</td><td>--</td><td>--</td></tr>
+            <tr><td>ETH</td><td>--</td><td>--</td><td>--</td></tr>
+            <tr><td>SOL</td><td>--</td><td>--</td><td>--</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ЗОНА 4 + 5: НИЖНІ ДВІ ГАЗЕТНІ КОЛОНКИ (КАЛЕНДАР/СПРАВИ | TELEGRAM) -->
+    <section class="bottom-columns">
+      <!-- ЛІВА КОЛОНКА: GOOGLE CALENDAR + ЛОКАЛЬНІ ЗАДАЧІ -->
+      <div class="zone col-zone">
+        <div class="col-header">
+          <span class="sec-label">📅 КАЛЕНДАР &amp; СПРАВИ</span>
+          <div class="mini-actions">
+            <button id="btnToggleAddTodo" type="button" class="mini-btn">+ Задача</button>
+            <button id="btnClearDone" type="button" class="mini-btn">Очист. ✓</button>
+          </div>
+        </div>
+
+        <form id="todoForm" class="inline-form hidden">
+          <input id="todoInput" type="text" maxlength="90" placeholder="Нова задача…" autocomplete="off">
+          <button type="submit" class="mini-btn invert">ОК</button>
+        </form>
+
+        <div id="agendaList" class="agenda-list"></div>
+      </div>
+
+      <!-- ПРАВА КОЛОНКА: НОВИНИ З TELEGRAM -->
+      <div class="zone col-zone">
+        <div class="col-header">
+          <span class="sec-label">📰 TELEGRAM</span>
+          <div id="tgTabs" class="seg-group"></div>
+        </div>
+        <div id="tgList" class="tg-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- МОДАЛЬНЕ ВІКНО ПОВНОГО ТЕКСТУ НОВИНИ TELEGRAM -->
+  <div id="postModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <strong id="postModalTitle">@channel · --:--</strong>
+        <button id="btnClosePost" type="button" class="eink-btn">✕ ЗАКРИТИ</button>
+      </div>
+      <div id="postModalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- МОДАЛЬНЕ ВІКНО НАЛАШТУВАНЬ (GOOGLE CALENDAR + TELEGRAM КАНАЛИ) -->
+  <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <strong>⚙ НАЛАШТУВАННЯ ДАШБОРДУ</strong>
+        <button id="btnCloseSettings" type="button" class="eink-btn">✕ ЗАКРИТИ</button>
+      </div>
+      <form id="settingsForm" class="settings-form">
+        <label class="field-label" for="inputTgChannels">
+          Публічні Telegram-канали (через кому, до 4 шт., без https):
+        </label>
+        <input id="inputTgChannels" type="text" placeholder="incrypted, babel, lachentyt">
+
+        <label class="field-label" for="inputGcalUrl">
+          Google Calendar URL (Apps Script Web App або приватний .ics для newagno665@gmail.com):
+        </label>
+        <input id="inputGcalUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec?token=...">
+        <p class="field-hint">
+          Посилання зберігається лише в пам'яті цього Kindle (localStorage) і нікуди більше не передається.
+        </p>
+
+        <div class="btn-row">
+          <button type="submit" class="eink-btn invert">ЗБЕРЕГТИ ТА ОНОВИТИ</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

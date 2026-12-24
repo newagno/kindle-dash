@@ -1,0 +1,519 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  background: #ffffff;
+  color: #000000;
+  font-family: Georgia, "Bookerly", "PT Serif", "Times New Roman", serif;
+  font-size: 15px;
+  line-height: 1.28;
+  -webkit-font-smoothing: none;
+  text-rendering: optimizeLegibility;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.page {
+  max-width: 900px;
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.zone {
+  border: 2px solid #000000;
+  padding: 7px 9px;
+  background: #ffffff;
+}
+
+/* ШАПКА */
+.header-zone {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.clock-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.clock-time {
+  font-family: "Courier New", Consolas, monospace;
+  font-size: 2.1rem;
+  font-weight: 700;
+  letter-spacing: -1px;
+  line-height: 1;
+}
+
+.clock-date {
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.sub-meta {
+  font-family: "Courier New", Consolas, monospace;
+  font-size: 0.82rem;
+  margin-top: 2px;
+}
+
+.status-block {
+  text-align: right;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+}
+
+.loc-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  font-size: 0.9rem;
+}
+
+.sync-badge {
+  font-family: "Courier New", Consolas, monospace;
+  font-size: 0.78rem;
+  padding: 1px 6px;
+  border: 1px solid #000000;
+  font-weight: 700;
+}
+
+.sync-badge.offline {
+  background: #000000;
+  color: #ffffff;
+}
+
+.btn-row {
+  display: flex;
+  gap: 6px;
+}
+
+.eink-btn {
+  min-height: 40px;
+  padding: 6px 11px;
+  border: 2px solid #000000;
+  background: #ffffff;
+  color: #000000;
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.eink-btn.invert,
+.mini-btn.invert,
+.seg-btn.active {
+  background: #000000;
+  color: #ffffff;
+}
+
+/* ПОГОДА */
+.action-banner {
+  background: #000000;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.92rem;
+  padding: 5px 8px;
+  margin-bottom: 7px;
+  letter-spacing: 0.02em;
+}
+
+.current-grid {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed #000000;
+}
+
+.cur-temp-box {
+  display: flex;
+  flex-direction: column;
+  min-width: 112px;
+}
+
+.cur-temp {
+  font-family: "Courier New", Consolas, monospace;
+  font-size: 2.05rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.cur-feels {
+  font-size: 0.84rem;
+  font-weight: 700;
+  margin-top: 2px;
+}
+
+.cur-details {
+  flex: 1;
+  font-size: 0.88rem;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sun-row, .aqi-row {
+  font-weight: 700;
+}
+
+.weekly-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  border-top: 1px solid #000000;
+  border-bottom: 2px solid #000000;
+  margin: 6px 0;
+}
+
+.day-cell {
+  padding: 5px 2px;
+  text-align: center;
+  border-right: 1px solid #000000;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.day-cell:last-child {
+  border-right: none;
+}
+
+.day-name {
+  font-weight: 700;
+  font-size: 0.8rem;
+}
+
+.day-icon {
+  font-size: 1.15rem;
+  line-height: 1.1;
+}
+
+.day-temps {
+  font-family: "Courier New", Consolas, monospace;
+  font-weight: 700;
+  font-size: 0.82rem;
+}
+
+.day-rain, .day-wind {
+  font-family: "Courier New", Consolas, monospace;
+  font-size: 0.74rem;
+}
+
+.metar-box {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.metar-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.metar-title, .sec-label {
+  font-family: "Courier New", Consolas, monospace;
+  font-weight: 700;
+  font-size: 0.82rem;
+  letter-spacing: 0.04em;
+}
+
+.seg-group {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.seg-btn, .mini-btn {
+  min-height: 34px;
+  padding: 3px 8px;
+  border: 1.5px solid #000000;
+  background: #ffffff;
+  color: #000000;
+  font-family: "Courier New", Consolas, monospace;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.metar-decoded {
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.metar-raw {
+  font-family: "Courier New", Consolas, monospace;
+  font-size: 0.75rem;
+  word-break: break-all;
+}
+
+/* КРИПТО */
+.crypto-zone {
+  display: grid;
+  grid-template-columns: 35% 65%;
+  gap: 0;
+  padding: 0;
+}
+
+.fng-col {
+  padding: 7px 9px;
+  border-right: 2px solid #000000;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+}
+
+.fng-main {
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.fng-bar {
+  font-family: "Courier New", Consolas, monospace;
+  font-size: 0.92rem;
+  letter-spacing: 1px;
+}
+
+.fng-sub {
+  font-family: "Courier New", Consolas, monospace;
+  font-size: 0.78rem;
+}
+
+.tickers-col {
+  padding: 5px 9px;
+}
+
+.crypto-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: "Courier New", Consolas, monospace;
+  font-size: 0.86rem;
+}
+
+.crypto-table th {
+  text-align: right;
+  font-size: 0.74rem;
+  border-bottom: 1.5px solid #000000;
+  padding-bottom: 3px;
+}
+
+.crypto-table th:first-child,
+.crypto-table td:first-child {
+  text-align: left;
+  font-weight: 700;
+}
+
+.crypto-table td {
+  text-align: right;
+  padding: 3px 0;
+  border-bottom: 1px dotted #000000;
+  font-weight: 700;
+}
+
+.crypto-table tr:last-child td {
+  border-bottom: none;
+}
+
+/* НИЖНІ ДВІ КОЛОНКИ */
+.bottom-columns {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.col-zone {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.col-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+  padding-bottom: 4px;
+  border-bottom: 2px solid #000000;
+  flex-wrap: wrap;
+}
+
+.mini-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.inline-form {
+  display: flex;
+  gap: 4px;
+}
+
+.inline-form input,
+.settings-form input {
+  flex: 1;
+  min-height: 38px;
+  padding: 4px 7px;
+  border: 2px solid #000000;
+  font-family: inherit;
+  font-size: 0.9rem;
+  background: #ffffff;
+  color: #000000;
+}
+
+.agenda-list, .tg-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.day-divider {
+  font-family: "Courier New", Consolas, monospace;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  background: #000000;
+  color: #ffffff;
+  padding: 1px 5px;
+  margin-top: 2px;
+}
+
+.cal-item {
+  font-size: 0.85rem;
+  padding: 2px 0;
+  border-bottom: 1px dotted #000000;
+}
+
+.cal-time {
+  font-family: "Courier New", Consolas, monospace;
+  font-weight: 700;
+}
+
+.todo-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 3px 2px;
+  border-bottom: 1px dotted #000000;
+  cursor: pointer;
+  font-size: 0.88rem;
+}
+
+.todo-box {
+  font-family: "Courier New", Consolas, monospace;
+  font-weight: 700;
+}
+
+.todo-item.done .todo-text {
+  text-decoration: line-through;
+}
+
+.tg-item {
+  text-align: left;
+  width: 100%;
+  border: none;
+  border-bottom: 1px solid #000000;
+  background: #ffffff;
+  color: #000000;
+  padding: 5px 2px;
+  font-family: inherit;
+  font-size: 0.85rem;
+  line-height: 1.25;
+  cursor: pointer;
+}
+
+.tg-item:last-child {
+  border-bottom: none;
+}
+
+.tg-time {
+  font-family: "Courier New", Consolas, monospace;
+  font-weight: 700;
+  font-size: 0.76rem;
+  margin-right: 4px;
+}
+
+.empty-hint {
+  font-size: 0.82rem;
+  font-style: italic;
+  padding: 4px 0;
+}
+
+/* МОДАЛКИ */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: #ffffff;
+  z-index: 50;
+  padding: 14px;
+  overflow-y: auto;
+}
+
+.modal-card {
+  max-width: 860px;
+  margin: 0 auto;
+  border: 3px solid #000000;
+  padding: 12px;
+  background: #ffffff;
+}
+
+.modal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 8px;
+  border-bottom: 2px solid #000000;
+  margin-bottom: 10px;
+  font-size: 1.05rem;
+}
+
+.modal-body {
+  font-size: 1.12rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.settings-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.field-label {
+  font-weight: 700;
+  font-size: 0.92rem;
+}
+
+.field-hint {
+  font-size: 0.82rem;
+}
+
+@media (max-width: 560px) {
+  .bottom-columns {
+    grid-template-columns: 1fr;
+  }
+  .crypto-zone {
+    grid-template-columns: 1fr;
+  }
+  .fng-col {
+    border-right: none;
+    border-bottom: 2px solid #000000;
+  }
+}

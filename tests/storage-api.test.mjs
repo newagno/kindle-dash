@@ -14,7 +14,7 @@ function makeMemoryStore() {
 
 test('createStorage manages todos, settings, and cache snapshots cleanly', () => {
   const st = createStorage(makeMemoryStore());
-  assert.deepEqual(st.getSettings().tgChannels, ['incrypted', 'babel', 'lachentyt']);
+  assert.deepEqual(st.getSettings().tgChannels, ['WatcherGuru', 'ssternenko', 'lachentyt', 'ToBeOr_Official']);
 
   st.saveSettings({ activeMetar: 'LRBS', tgChannels: ['lachentyt'] });
   assert.equal(st.getSettings().activeMetar, 'LRBS');

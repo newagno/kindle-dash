@@ -191,14 +191,65 @@ export async function fetchTelegramPosts(channelName, fetchImpl = globalThis.fet
   return posts;
 }
 
+export async function fetchBus241DrumulBinelui(fetchImpl = globalThis.fetch, gcalUrl = '') {
+  const stopId = '10900';
+  const target = `https://maps.mo-bi.ro/api/nextArrivals/${stopId}`;
+  const bridgeUrl = buildBridgeUrl(gcalUrl, { mode: 'bus', stop: stopId });
+  let body = '';
+  if (bridgeUrl) {
+    try {
+      const text = await (await fetchWithTimeout(bridgeUrl, 6000, fetchImpl)).text();
+      if (text && !text.includes('"error"') && text.includes('"lines"')) body = text;
+    } catch {
+      body = '';
+    }
+  }
+  if (!body) {
+    body = await fetchViaCorsCascade(target, fetchImpl, 6500);
+  }
+  const data = JSON.parse(body);
+  const arrivals = (Array.isArray(data.lines) ? data.lines : [])
+    .filter((l) => String(l.name) === '241' && l.arrivingTime !== undefined && l.arrivingTime !== null)
+    .map((l) => ({
+      sec: Math.max(0, Number(l.arrivingTime)),
+      isTimetable: Boolean(l.isTimetable),
+      directionName: l.directionName || 'Cartier Apărătorii Patriei',
+    }))
+    .sort((a, b) => a.sec - b.sec)
+    .slice(0, 4);
+  return {
+    stopName: data.name || 'Drumul Binelui',
+    arrivals,
+  };
+}
+
+export async function fetchVolatilityTop10(fetchImpl = globalThis.fetch) {
+  const url = 'https://fapi.binance.com/fapi/v1/ticker/24hr';
+  const res = await fetchWithTimeout(url, 7000, fetchImpl);
+  const arr = await res.json();
+  if (!Array.isArray(arr)) return [];
+  return arr
+    .filter((x) => String(x.symbol || '').endsWith('USDT') && Number(x.quoteVolume) >= 20_000_000 && Number(x.lowPrice) > 0)
+    .map((x) => ({
+      symbol: x.symbol.replace(/USDT$/, ''),
+      volatilityPct: ((Number(x.highPrice) - Number(x.lowPrice)) / Number(x.lowPrice)) * 100,
+      change24h: Number(x.priceChangePercent || 0),
+      quoteVolM: Math.round(Number(x.quoteVolume) / 1_000_000),
+    }))
+    .sort((a, b) => b.volatilityPct - a.volatilityPct)
+    .slice(0, 10);
+}
+
 export async function fetchAllDashboardData(settings, fetchImpl = globalThis.fetch) {
-  const [weather, aqi, metar, crypto, calendar, telegram] = await Promise.allSettled([
+  const [weather, aqi, metar, crypto, calendar, telegram, bus, volatility] = await Promise.allSettled([
     fetchWeatherBucharest(fetchImpl),
     fetchAirQualityBucharest(fetchImpl),
     fetchMetarBucharest(fetchImpl, settings.gcalUrl),
     fetchCryptoPulse(fetchImpl),
     fetchCalendarAgenda(settings.gcalUrl, fetchImpl),
     fetchTelegramPosts(settings.activeTg, fetchImpl, settings.gcalUrl),
+    fetchBus241DrumulBinelui(fetchImpl, settings.gcalUrl),
+    fetchVolatilityTop10(fetchImpl),
   ]);
-  return { weather, aqi, metar, crypto, calendar, telegram };
+  return { weather, aqi, metar, crypto, calendar, telegram, bus, volatility };
 }

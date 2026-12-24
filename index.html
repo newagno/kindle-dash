@@ -48,43 +48,42 @@
 
       <div id="weeklyGrid" class="weekly-grid" aria-label="Прогноз на 7 днів"></div>
 
-      <div class="metar-box">
-        <div class="metar-head">
-          <span class="metar-title">✈ АВІА-МЕТЕО METAR:</span>
-          <div class="seg-group">
-            <button type="button" class="seg-btn active" data-metar="LROP">LROP Отопені</button>
-            <button type="button" class="seg-btn" data-metar="LRBS">LRBS Беняса</button>
-          </div>
-        </div>
-        <div id="metarDecoded" class="metar-decoded">Очікування зведення LROP…</div>
-        <code id="metarRaw" class="metar-raw">LROP ----</code>
+      <div class="compact-meta-strip">
+        <div id="metarCompact" class="compact-line">✈ LROP: очікування зведення…</div>
+        <div id="busCompact" class="compact-line">🚌 241 Drumul Binelui → Apărătorii Patriei: завантаження…</div>
       </div>
     </section>
 
-    <!-- ЗОНА 3: КРИПТО-ПУЛЬС ТА FEAR & GREED -->
+    <!-- ЗОНА 3: КРИПТО-ПУЛЬС ТА FEAR & GREED + ТОП-10 ВОЛАТИЛЬНІСТЬ -->
     <section class="zone crypto-zone">
-      <div class="fng-col">
-        <div class="sec-label">FEAR &amp; GREED</div>
-        <div id="fngMain" class="fng-main">-- · ---</div>
-        <div id="fngBar" class="fng-bar">░░░░░░░░░░░░</div>
-        <div id="fngSub" class="fng-sub">Вчора: -- · BTC.D: --%</div>
+      <div class="crypto-top">
+        <div class="fng-col">
+          <div class="sec-label">FEAR &amp; GREED</div>
+          <div id="fngMain" class="fng-main">-- · ---</div>
+          <div id="fngBar" class="fng-bar">░░░░░░░░░░░░</div>
+          <div id="fngSub" class="fng-sub">Вчора: -- · BTC.D: --%</div>
+        </div>
+        <div class="tickers-col">
+          <table class="crypto-table">
+            <thead>
+              <tr>
+                <th>АКТИВ</th>
+                <th>ЦІНА $</th>
+                <th>24Г %</th>
+                <th>FUND 8H</th>
+              </tr>
+            </thead>
+            <tbody id="cryptoBody">
+              <tr><td>BTC</td><td>--</td><td>--</td><td>--</td></tr>
+              <tr><td>ETH</td><td>--</td><td>--</td><td>--</td></tr>
+              <tr><td>SOL</td><td>--</td><td>--</td><td>--</td></tr>
+            </tbody>
+          </table>
+        </div>
       </div>
-      <div class="tickers-col">
-        <table class="crypto-table">
-          <thead>
-            <tr>
-              <th>АКТИВ</th>
-              <th>ЦІНА $</th>
-              <th>24Г %</th>
-              <th>FUND 8H</th>
-            </tr>
-          </thead>
-          <tbody id="cryptoBody">
-            <tr><td>BTC</td><td>--</td><td>--</td><td>--</td></tr>
-            <tr><td>ETH</td><td>--</td><td>--</td><td>--</td></tr>
-            <tr><td>SOL</td><td>--</td><td>--</td><td>--</td></tr>
-          </tbody>
-        </table>
+      <div class="vol-strip">
+        <div class="vol-head">🔥 BINANCE PERP · ТОП-10 ВОЛАТИЛЬНІСТЬ (24Г, VOL &gt; $20M)</div>
+        <div id="volGrid" class="vol-grid">Завантаження…</div>
       </div>
     </section>
 

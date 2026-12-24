@@ -14,7 +14,7 @@
    git push -u origin main
    ```
 3. У репозиторії на GitHub відкрийте **Settings → Pages → Source: Deploy from a branch → `main` / `/ (root)` → Save**.
-4. За ~40 секунд ваш дашборд буде доступний за адресою `https://<ВАШ_ЛОГІН>.github.io/kindle-dash/`.
+4. За ~40 секунд ваш дашборд буде доступний за адресою `https://newagno.github.io/kindle-dash/`.
 
 ---
 

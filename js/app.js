@@ -116,24 +116,58 @@ function renderWeatherAndAqi() {
 }
 
 function renderMetar() {
-  const settings = storage.getSettings();
-  const station = settings.activeMetar || 'LROP';
+  const station = 'LROP';
   el('locTitle').textContent = `БУХАРЕСТ · ${station}`;
 
-  document.querySelectorAll('[data-metar]').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.metar === station);
-  });
-
   const mSnap = storage.getCache('metar');
-  const raw = mSnap?.data?.stations?.[station] || mSnap?.data?.stations?.LROP || '';
+  const raw = mSnap?.data?.stations?.[station] || '';
   if (!raw) {
-    el('metarDecoded').textContent = `Немає свіжого METAR для ${station}`;
-    el('metarRaw').textContent = `${station} — офлайн`;
+    el('metarCompact').textContent = `✈ LROP (Отопені): немає свіжого METAR`;
     return;
   }
   const dec = decodeMetar(raw, Date.now());
-  el('metarDecoded').textContent = dec.summaryUa;
-  el('metarRaw').textContent = dec.raw;
+  const modelTag = raw.includes('[МОДЕЛЬ ЗПС]') ? ' [модель]' : '';
+  el('metarCompact').textContent = `✈ ${dec.summaryUa}${modelTag}`;
+}
+
+function formatBusTimeUa(ms) {
+  return new Intl.DateTimeFormat('uk-UA', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    timeZone: 'Europe/Bucharest',
+  }).format(new Date(ms));
+}
+
+function renderBus241() {
+  const node = el('busCompact');
+  if (!node) return;
+  const snap = storage.getCache('bus241');
+  if (!snap?.data) {
+    node.textContent = '🚌 241 Drumul Binelui → Apărătorii Patriei: очікування…';
+    return;
+  }
+  const now = Date.now();
+  const baseMs = snap.savedAt || now;
+  const upcoming = (snap.data.arrivals || [])
+    .map((a) => {
+      const etaMs = baseMs + Number(a.sec) * 1000;
+      const minsLeft = Math.round((etaMs - now) / 60000);
+      return { minsLeft, timeStr: formatBusTimeUa(etaMs), isTimetable: a.isTimetable };
+    })
+    .filter((x) => x.minsLeft >= -1);
+
+  if (upcoming.length === 0) {
+    node.textContent = '🚌 241 Drumul Binelui → Apărătorii Patriei: рейсів найближчим часом немає';
+    return;
+  }
+
+  const first = upcoming[0];
+  const waitTxt = first.minsLeft <= 0 ? 'зараз' : `через ${first.minsLeft} хв`;
+  const srcTag = first.isTimetable ? 'розкл.' : 'GPS';
+  const nextThree = upcoming.slice(1, 4).map((x) => x.timeStr);
+  const tail = nextThree.length > 0 ? ` · далі: ${nextThree.join(', ')}` : '';
+  node.textContent = `🚌 241 Drumul Binelui → Apărătorii Patriei: ${waitTxt} (${first.timeStr}, ${srcTag})${tail}`;
 }
 
 function renderCrypto() {
@@ -165,6 +199,31 @@ function renderCrypto() {
       `<td>${fundCell}</td>`;
     tbody.appendChild(tr);
   }
+}
+
+function renderVolatility() {
+  const grid = el('volGrid');
+  if (!grid) return;
+  const snap = storage.getCache('volatility');
+  const list = snap?.data || [];
+  if (list.length === 0) {
+    grid.textContent = 'Немає даних волатильності Binance Perp';
+    return;
+  }
+  grid.innerHTML = '';
+  list.forEach((item, idx) => {
+    const row = document.createElement('div');
+    row.className = 'vol-item';
+    const sign = item.change24h >= 0 ? '+' : '';
+    const left = document.createElement('span');
+    left.className = 'vol-sym';
+    left.textContent = `${idx + 1}.${item.symbol}`;
+    const right = document.createElement('span');
+    right.textContent = `${item.volatilityPct.toFixed(1)}% (${sign}${item.change24h.toFixed(0)}%) $${item.quoteVolM}M`;
+    row.appendChild(left);
+    row.appendChild(right);
+    grid.appendChild(row);
+  });
 }
 
 function renderAgendaAndTodos() {
@@ -303,7 +362,9 @@ function updateSyncBadge(anySuccess) {
 function renderAllFromCache() {
   renderWeatherAndAqi();
   renderMetar();
+  renderBus241();
   renderCrypto();
+  renderVolatility();
   renderAgendaAndTodos();
   renderTelegram();
 }
@@ -339,6 +400,14 @@ async function refreshAll() {
     storage.setCache(`tg_${settings.activeTg}`, res.telegram.value);
     okCount += 1;
   }
+  if (res.bus?.status === 'fulfilled') {
+    storage.setCache('bus241', res.bus.value);
+    okCount += 1;
+  }
+  if (res.volatility?.status === 'fulfilled') {
+    storage.setCache('volatility', res.volatility.value);
+    okCount += 1;
+  }
 
   renderAllFromCache();
   updateSyncBadge(okCount > 0);
@@ -346,13 +415,6 @@ async function refreshAll() {
 
 function wireEvents() {
   el('btnRefresh').addEventListener('click', () => refreshAll());
-
-  document.querySelectorAll('[data-metar]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      storage.saveSettings({ activeMetar: btn.dataset.metar });
-      renderMetar();
-    });
-  });
 
   el('btnToggleAddTodo').addEventListener('click', () => {
     const form = el('todoForm');

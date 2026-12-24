@@ -35,6 +35,11 @@ function doGet(e) {
     const tgHtml = UrlFetchApp.fetch('https://t.me/s/' + ch).getContentText();
     return ContentService.createTextOutput(tgHtml).setMimeType(ContentService.MimeType.TEXT);
   }
+  if (mode === 'bus') {
+    const stop = String((e && e.parameter && e.parameter.stop) || '10900').replace(/[^0-9]/g, '') || '10900';
+    const busJson = UrlFetchApp.fetch('https://maps.mo-bi.ro/api/nextArrivals/' + stop).getContentText();
+    return ContentService.createTextOutput(busJson).setMimeType(ContentService.MimeType.JSON);
+  }
 
   const now = new Date();
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);

@@ -1,7 +1,7 @@
 export const DEFAULT_SETTINGS = {
-  gcalUrl: '',
-  tgChannels: ['incrypted', 'babel', 'lachentyt'],
-  activeTg: 'incrypted',
+  gcalUrl: 'https://script.google.com/macros/s/AKfycbzUme2Q7ootudZAOl3hwSmavE_dbJAoUBo5bsFON0iVvlVyDFIuOHiZl6-OTYslSB9P/exec?token=2128506',
+  tgChannels: ['WatcherGuru', 'ssternenko', 'lachentyt', 'ToBeOr_Official'],
+  activeTg: 'WatcherGuru',
   activeMetar: 'LROP',
 };
 

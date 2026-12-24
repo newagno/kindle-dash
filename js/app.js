@@ -51,7 +51,7 @@ function renderDiag() {
   const ua = typeof navigator !== 'undefined' ? String(navigator.userAgent || '').slice(0, 72) : '';
   const head =
     `Apps Script: ${hasUrl ? 'ПІДКЛЮЧЕНО' : 'НЕ ЗАДАНО (порожній URL)'}\n` +
-    `Режим: ES5 bundle v9 · ${ua}`;
+    `Режим: ES5 bundle v10 · ${ua}`;
   box.textContent = diagLog.length > 0 ? `${head}\n${diagLog.join('\n')}` : head;
 }
 
@@ -254,9 +254,19 @@ function renderMetar(failed) {
   if (shouldUpdate('metar', txt)) el('metarCompact').textContent = txt;
 }
 
+function formatWaitUa(mins) {
+  if (mins <= 0) return 'зараз';
+  if (mins < 60) return `${mins} хв`;
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return m === 0 ? `${h}г` : `${h}г ${m < 10 ? '0' : ''}${m}хв`;
+}
+
 function renderBus241() {
   const ttSnap = storage.getCache('bus241_tt');
   const liveSnap = storage.getCache('bus241_live');
+  const settings = storage.getSettings();
+  const walkMin = Number(settings.busWalkMin !== undefined ? settings.busWalkMin : 4);
   const res = computeBus241Departures(ttSnap ? ttSnap.data : null, liveSnap, Date.now());
 
   const sig = JSON.stringify({
@@ -265,6 +275,7 @@ function renderBus241() {
     st: res.isStale,
     l: res.lastToday,
     f: res.firstTomorrow,
+    w: walkMin,
   });
   if (!shouldUpdate('bus241', sig)) return;
 
@@ -276,6 +287,7 @@ function renderBus241() {
   const heroTime = el('busHeroTime');
   const list = el('busList');
   list.textContent = '';
+  list.className = 'bus-grid-5';
 
   if (res.departures.length === 0) {
     heroWait.textContent = 'НЕМАЄ ДАНИХ';
@@ -284,39 +296,37 @@ function renderBus241() {
     const first = res.departures[0];
     if (first.minsLeft <= 0) {
       heroWait.textContent = 'ЗАРАЗ';
-    } else if (first.minsLeft >= 120) {
+    } else if (first.minsLeft >= 60) {
       const hh = Math.floor(first.minsLeft / 60);
       const mm = first.minsLeft % 60;
       heroWait.textContent = `ЧЕРЕЗ ${hh}Г ${mm < 10 ? '0' : ''}${mm}ХВ`;
     } else {
       heroWait.textContent = `ЧЕРЕЗ ${first.minsLeft} ХВ`;
     }
-    heroTime.textContent = first.isTomorrow
+
+    let heroSub = first.isTomorrow
       ? `завтра о ${first.timeStr}`
       : `відправлення ${first.timeStr}`;
+    if (walkMin > 0 && first.minsLeft <= 90) {
+      const leaveIn = first.minsLeft - walkMin;
+      heroSub += leaveIn <= 0 ? ' · ВИХОДИТИ ЗАРАЗ' : ` · вийти через ${leaveIn} хв`;
+    }
+    heroTime.textContent = heroSub;
 
     const shown = res.departures.slice(0, 5);
+    const allTomorrow = shown.length > 0 && shown[0].isTomorrow;
     for (let idx = 0; idx < shown.length; idx += 1) {
       const dep = shown[idx];
-      const row = makeEl('div', idx === 0 ? 'bus-row next' : 'bus-row');
-      row.appendChild(makeEl('span', 'bus-row-time', dep.timeStr));
-
-      const isFar = dep.minsLeft > 60;
-      const bar = makeEl('div', isFar ? 'bus-row-bar muted' : 'bus-row-bar');
-      if (!isFar) {
-        const fill = document.createElement('b');
-        const pct = Math.max(4, Math.min(100, Math.round((Math.min(dep.minsLeft, 60) / 60) * 100)));
-        fill.style.width = `${pct}%`;
-        bar.appendChild(fill);
+      const isSoon = idx === 0 && dep.minsLeft <= 10;
+      const card = makeEl('div', isSoon ? 'bus-card soon' : 'bus-card');
+      card.appendChild(makeEl('div', 'bus-card-time', dep.timeStr));
+      card.appendChild(makeEl('div', 'bus-card-wait', formatWaitUa(dep.minsLeft)));
+      if (dep.source === 'GPS') {
+        card.appendChild(makeEl('span', 'bus-card-tag', 'GPS'));
+      } else if (dep.isTomorrow && !allTomorrow) {
+        card.appendChild(makeEl('span', 'bus-card-tag', 'завтра'));
       }
-      row.appendChild(bar);
-
-      const etaTxt = dep.minsLeft <= 0
-        ? 'зараз'
-        : (dep.minsLeft >= 120 ? `${Math.floor(dep.minsLeft / 60)}г ${dep.minsLeft % 60}х` : `${dep.minsLeft} хв`);
-      row.appendChild(makeEl('span', 'bus-row-eta', etaTxt));
-      row.appendChild(makeEl('span', 'bus-row-tag', dep.isTomorrow ? 'завтра' : dep.source));
-      list.appendChild(row);
+      list.appendChild(card);
     }
   }
 
@@ -767,6 +777,7 @@ function wireEvents() {
     btnSettings.addEventListener('click', () => {
       const s = storage.getSettings();
       el('inputTgChannels').value = s.tgChannels.join(', ');
+      el('inputBusWalkMin').value = String(s.busWalkMin !== undefined ? s.busWalkMin : 4);
       el('inputGcalUrl').value = s.gcalUrl || '';
       renderDiag();
       el('settingsModal').className = 'modal-backdrop';
@@ -786,12 +797,14 @@ function wireEvents() {
       e.preventDefault();
       const channels = el('inputTgChannels').value.split(',');
       const gcalUrl = el('inputGcalUrl').value.trim();
+      const busWalkMin = el('inputBusWalkMin').value.trim();
       if (gcalUrl && !isValidAppsScriptUrl(gcalUrl)) {
         alert('Вставте коректний https://script.google.com/macros/s/... URL.');
         return;
       }
-      storage.saveSettings({ tgChannels: channels, gcalUrl });
+      storage.saveSettings({ tgChannels: channels, gcalUrl, busWalkMin: busWalkMin === '' ? 4 : busWalkMin });
       el('settingsModal').className = 'modal-backdrop hidden';
+      safeRun('bus', renderBus241);
       refreshAll();
     });
   }

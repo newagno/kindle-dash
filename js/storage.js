@@ -2,6 +2,7 @@ export const DEFAULT_SETTINGS = {
   gcalUrl: '',
   tgChannels: ['WatcherGuru', 'ssternenko', 'lachentyt', 'ToBeOr_Official'],
   activeTg: 'WatcherGuru',
+  busWalkMin: 4,
 };
 
 const PREFIX = 'kindle_dash_v3_';
@@ -83,6 +84,10 @@ export function createStorage(rawStore) {
       const next = { ...cur, ...partial };
       if (partial.gcalUrl !== undefined) {
         next.gcalUrl = String(partial.gcalUrl || '').trim();
+      }
+      if (partial.busWalkMin !== undefined) {
+        const w = Math.round(Number(partial.busWalkMin));
+        next.busWalkMin = isNaN(w) ? DEFAULT_SETTINGS.busWalkMin : Math.max(0, Math.min(30, w));
       }
       if (Array.isArray(partial.tgChannels)) {
         next.tgChannels = partial.tgChannels

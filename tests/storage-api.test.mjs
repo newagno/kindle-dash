@@ -33,22 +33,23 @@ test('createStorage manages settings and cache without todo methods', () => {
   assert.equal(st.getCache('weather').data.temp, 4);
 });
 
-test('extractFapiMetrics returns watchlist 7 coins and top-10 volatility sorted desc', () => {
+test('extractFapiMetrics returns watchlist 8 coins and top-10 volatility (>10M) sorted desc', () => {
   const sample = [
     { symbol: 'BTCUSDT', lastPrice: '48000', priceChangePercent: '2.5', highPrice: '49000', lowPrice: '47000', quoteVolume: '1000000000' },
     { symbol: 'ETHUSDT', lastPrice: '1500', priceChangePercent: '1.2', highPrice: '1550', lowPrice: '1450', quoteVolume: '500000000' },
     { symbol: 'SOLUSDT', lastPrice: '60', priceChangePercent: '3.0', highPrice: '63', lowPrice: '57', quoteVolume: '200000000' },
+    { symbol: 'BNBUSDT', lastPrice: '620', priceChangePercent: '1.0', highPrice: '630', lowPrice: '610', quoteVolume: '400000000' },
     { symbol: 'HYPEUSDT', lastPrice: '69', priceChangePercent: '2.4', highPrice: '72', lowPrice: '66', quoteVolume: '300000000' },
     { symbol: 'ZECUSDT', lastPrice: '750', priceChangePercent: '5.5', highPrice: '800', lowPrice: '700', quoteVolume: '400000000' },
-    { symbol: 'LITUSDT', lastPrice: '2.4', priceChangePercent: '6.1', highPrice: '2.7', lowPrice: '2.1', quoteVolume: '30000000' },
+    { symbol: 'LITUSDT', lastPrice: '2.4', priceChangePercent: '6.1', highPrice: '2.7', lowPrice: '2.1', quoteVolume: '12000000' },
     { symbol: 'ANTUSDT', lastPrice: '157', priceChangePercent: '2.1', highPrice: '165', lowPrice: '150', quoteVolume: '500000000' },
     { symbol: 'LOWVOLUSDT', lastPrice: '1', priceChangePercent: '50', highPrice: '2', lowPrice: '1', quoteVolume: '1000000' },
   ];
   const { coins, top10 } = extractFapiMetrics(sample, { BTCUSDT: 0.0001 });
-  assert.equal(coins.length, 7);
+  assert.equal(coins.length, 8);
   assert.equal(coins[0].fundingRate, 0.0001);
   assert.equal(top10.some((x) => x.symbol === 'LOWVOL'), false);
-  assert.equal(top10[0].symbol, 'LIT'); // (2.7-2.1)/2.1 = 28.6%
+  assert.equal(top10[0].symbol, 'LIT'); // 12M > 10M threshold included!
 });
 
 test('fetchViaCorsCascade falls back to second proxy (JSON wrapper) when first fails', async () => {
@@ -82,6 +83,7 @@ test('fetchCryptoPulse falls back to CoinGecko if Binance is blocked', async () 
           bitcoin: { usd: 97500, usd_24h_change: 1.8 },
           ethereum: { usd: 3400, usd_24h_change: -0.5 },
           solana: { usd: 190, usd_24h_change: 3.2 },
+          binancecoin: { usd: 620, usd_24h_change: 0.9 },
           hyperliquid: { usd: 69, usd_24h_change: 2.1 },
           zcash: { usd: 750, usd_24h_change: 5.0 },
         }),
@@ -94,5 +96,5 @@ test('fetchCryptoPulse falls back to CoinGecko if Binance is blocked', async () 
   assert.equal(res.fearGreedToday, 71);
   assert.equal(res.btcDominance, 56.8);
   assert.equal(res.coins[0].symbol, 'BTC');
-  assert.equal(res.coins.length, 5);
+  assert.equal(res.coins.length, 6);
 });

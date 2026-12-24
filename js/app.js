@@ -224,7 +224,13 @@ function renderBus241() {
     heroTime.textContent = res.firstTomorrow ? `перший завтра ${res.firstTomorrow}` : '';
   } else {
     const first = res.departures[0];
-    heroWait.textContent = first.minsLeft <= 0 ? 'ЗАРАЗ' : `ЧЕРЕЗ ${first.minsLeft} ХВ`;
+    if (first.minsLeft <= 0) {
+      heroWait.textContent = 'ЗАРАЗ';
+    } else if (first.minsLeft >= 120) {
+      heroWait.textContent = `ЧЕРЕЗ ${Math.floor(first.minsLeft / 60)}Г ${String(first.minsLeft % 60).padStart(2, '0')}ХВ`;
+    } else {
+      heroWait.textContent = `ЧЕРЕЗ ${first.minsLeft} ХВ`;
+    }
     heroTime.textContent = first.isTomorrow
       ? `завтра о ${first.timeStr}`
       : `відправлення ${first.timeStr}`;
@@ -233,11 +239,14 @@ function renderBus241() {
       const row = makeEl('div', `bus-row${idx === 0 ? ' next' : ''}`);
       row.appendChild(makeEl('span', 'bus-row-time', dep.timeStr));
 
-      const bar = makeEl('div', 'bus-row-bar');
-      const fill = document.createElement('b');
-      const pct = Math.max(4, Math.min(100, Math.round((Math.min(dep.minsLeft, 60) / 60) * 100)));
-      fill.style.width = `${pct}%`;
-      bar.appendChild(fill);
+      const isFar = dep.minsLeft > 60;
+      const bar = makeEl('div', `bus-row-bar${isFar ? ' muted' : ''}`);
+      if (!isFar) {
+        const fill = document.createElement('b');
+        const pct = Math.max(4, Math.min(100, Math.round((Math.min(dep.minsLeft, 60) / 60) * 100)));
+        fill.style.width = `${pct}%`;
+        bar.appendChild(fill);
+      }
       row.appendChild(bar);
 
       const etaTxt = dep.minsLeft <= 0 ? 'зараз' : (dep.minsLeft >= 120 ? `${Math.floor(dep.minsLeft / 60)}г ${dep.minsLeft % 60}х` : `${dep.minsLeft} хв`);
@@ -257,8 +266,8 @@ function renderBus241() {
   if (rightTxt) foot.appendChild(makeEl('span', '', rightTxt));
 }
 
-function makeCoinCard(coin, compact) {
-  const card = makeEl('div', `coin-card${compact ? ' compact' : ''}`);
+function makeCoinCard(coin) {
+  const card = makeEl('div', 'coin-card');
   const top = makeEl('div', 'coin-top');
   top.appendChild(makeEl('span', 'coin-sym', coin.symbol));
   const fund = evaluateFunding(coin.fundingRate);
@@ -305,17 +314,11 @@ function renderCrypto() {
   el('fngSub').textContent = `Вчора: ${yest} · BTC.D: ${dom}`;
 
   const coins = Array.isArray(data.coins) ? data.coins : [];
-  const majorSet = new Set(['BTC', 'ETH', 'SOL']);
-  const majors = coins.filter((c) => majorSet.has(c.symbol));
-  const alts = coins.filter((c) => !majorSet.has(c.symbol));
-
-  const mBox = el('cryptoMajors');
-  const aBox = el('cryptoAlts');
-  mBox.textContent = '';
-  aBox.textContent = '';
-  majors.forEach((c) => mBox.appendChild(makeCoinCard(c, false)));
-  alts.forEach((c) => aBox.appendChild(makeCoinCard(c, true)));
-  aBox.style.gridTemplateColumns = alts.length > 0 ? `repeat(${Math.min(4, alts.length)}, 1fr)` : '1fr';
+  const box = el('cryptoGrid');
+  if (box) {
+    box.textContent = '';
+    coins.slice(0, 8).forEach((c) => box.appendChild(makeCoinCard(c)));
+  }
 }
 
 function renderVolatility() {
@@ -340,7 +343,10 @@ function renderVolatility() {
     l.appendChild(makeEl('span', '', item.symbol));
     const chgVal = Number(item.change24h || 0);
     const sign = chgVal >= 0 ? '+' : '-';
-    const r = makeEl('span', 'vol-right', `${item.volatilityPct.toFixed(1)}% (${sign}${Math.abs(chgVal).toFixed(0)}%) $${item.quoteVolM}M`);
+    const r = makeEl('span', 'vol-right');
+    r.appendChild(makeEl('span', 'vol-pct', `${item.volatilityPct.toFixed(1)}%`));
+    r.appendChild(makeEl('span', 'vol-chg', `${sign}${Math.abs(chgVal).toFixed(0)}%`));
+    r.appendChild(makeEl('span', 'vol-usd', `$${item.quoteVolM}M`));
     row.appendChild(l);
     row.appendChild(r);
     if (idx < 5) left.appendChild(row);
@@ -563,13 +569,8 @@ async function refreshAll() {
           if (bundle) {
             await track(fetchSentimentOnly(), (s) => {
               const prev = storage.getCache('crypto')?.data || {};
-              const coins = (prev.coins || []).map((c) => ({
-                ...c,
-                fundingRate: s.fundMap?.[`${c.symbol}USDT`] ?? c.fundingRate ?? null,
-              }));
               storage.setCache('crypto', {
                 ...prev,
-                coins,
                 fearGreedToday: s.fearGreedToday ?? prev.fearGreedToday ?? null,
                 fearGreedYesterday: s.fearGreedYesterday ?? prev.fearGreedYesterday ?? null,
                 btcDominance: s.btcDominance ?? prev.btcDominance ?? null,

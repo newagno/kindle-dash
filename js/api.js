@@ -2,7 +2,7 @@ import { parseTelegramChannelHtml, parseIcsEvents } from './advisor.js';
 import { isValidAppsScriptUrl } from './storage.js';
 
 const BUCHAREST = { lat: 44.4268, lon: 26.1025 };
-export const WATCHLIST_SYMBOLS = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'HYPEUSDT', 'ZECUSDT', 'LITUSDT', 'ANTUSDT'];
+export const WATCHLIST_SYMBOLS = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'HYPEUSDT', 'ZECUSDT', 'LITUSDT', 'ANTUSDT'];
 export const BUS_STOP_ID = '10900';
 
 export async function fetchWithTimeout(url, timeoutMs = 6000, fetchImpl = globalThis.fetch) {
@@ -106,7 +106,7 @@ export function extractFapiMetrics(arr, fundMap = {}) {
     const qv = Number(x.quoteVolume || 0);
     const lo = Number(x.lowPrice || 0);
     const hi = Number(x.highPrice || 0);
-    if (String(x.symbol).endsWith('USDT') && qv >= 20_000_000 && lo > 0) {
+    if (String(x.symbol).endsWith('USDT') && qv >= 10_000_000 && lo > 0) {
       vol.push({
         symbol: x.symbol.replace(/USDT$/, ''),
         volatilityPct: ((hi - lo) / lo) * 100,
@@ -160,12 +160,13 @@ export async function fetchCryptoPulse(fetchImpl = globalThis.fetch) {
     top10 = metrics.top10;
   } catch {
     const cgUrl =
-      'https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,solana,hyperliquid,zcash&vs_currencies=usd&include_24hr_change=true';
+      'https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,solana,binancecoin,hyperliquid,zcash&vs_currencies=usd&include_24hr_change=true';
     const cg = await fetchWithTimeout(cgUrl, 6000, fetchImpl).then((r) => r.json());
     coins = [
       { symbol: 'BTC', price: Number(cg.bitcoin?.usd ?? 0), change24h: Number(cg.bitcoin?.usd_24h_change ?? 0), fundingRate: null },
       { symbol: 'ETH', price: Number(cg.ethereum?.usd ?? 0), change24h: Number(cg.ethereum?.usd_24h_change ?? 0), fundingRate: null },
       { symbol: 'SOL', price: Number(cg.solana?.usd ?? 0), change24h: Number(cg.solana?.usd_24h_change ?? 0), fundingRate: null },
+      { symbol: 'BNB', price: Number(cg.binancecoin?.usd ?? 0), change24h: Number(cg.binancecoin?.usd_24h_change ?? 0), fundingRate: null },
       { symbol: 'HYPE', price: Number(cg.hyperliquid?.usd ?? 0), change24h: Number(cg.hyperliquid?.usd_24h_change ?? 0), fundingRate: null },
       { symbol: 'ZEC', price: Number(cg.zcash?.usd ?? 0), change24h: Number(cg.zcash?.usd_24h_change ?? 0), fundingRate: null },
     ].filter((c) => c.price > 0);
@@ -184,30 +185,20 @@ export async function fetchCryptoPulse(fetchImpl = globalThis.fetch) {
 }
 
 export async function fetchSentimentOnly(fetchImpl = globalThis.fetch) {
-  const [fngJson, globalJson, prem] = await Promise.all([
-    fetchWithTimeout('https://api.alternative.me/fng/?limit=2', 5500, fetchImpl)
+  const [fngJson, globalJson] = await Promise.all([
+    fetchWithTimeout('https://api.alternative.me/fng/?limit=2', 5000, fetchImpl)
       .then((r) => r.json())
       .catch(() => null),
-    fetchWithTimeout('https://api.coingecko.com/api/v3/global', 5500, fetchImpl)
+    fetchWithTimeout('https://api.coingecko.com/api/v3/global', 5000, fetchImpl)
       .then((r) => r.json())
       .catch(() => null),
-    fetchWithTimeout('https://fapi.binance.com/fapi/v1/premiumIndex', 5000, fetchImpl)
-      .then((r) => r.json())
-      .catch(() => []),
   ]);
-  const fundMap = {};
-  if (Array.isArray(prem)) {
-    for (const f of prem) {
-      if (f && f.symbol) fundMap[f.symbol] = Number(f.lastFundingRate);
-    }
-  }
   return {
     fearGreedToday: fngJson?.data?.[0]?.value ? Number(fngJson.data[0].value) : null,
     fearGreedYesterday: fngJson?.data?.[1]?.value ? Number(fngJson.data[1].value) : null,
     btcDominance: globalJson?.data?.market_cap_percentage?.btc
       ? Number(Number(globalJson.data.market_cap_percentage.btc).toFixed(1))
       : null,
-    fundMap,
   };
 }
 

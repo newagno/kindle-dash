@@ -321,6 +321,10 @@ html, body {
   background: #ffffff;
 }
 
+.bus-row-bar.muted {
+  border-style: dashed;
+}
+
 .bus-row-bar b {
   display: block;
   height: 100%;
@@ -405,27 +409,28 @@ html, body {
   background: #000000;
 }
 
-.crypto-grid-3 {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  border-bottom: 1.5px solid #000000;
-}
-
-.crypto-grid-4 {
+.crypto-grid-8 {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
 }
 
 .coin-card {
-  padding: 6px 8px;
+  padding: 7px 9px;
   border-right: 1px solid #000000;
+  border-bottom: 1px solid #000000;
   display: flex;
   flex-direction: column;
+  justify-content: space-between;
   gap: 2px;
+  min-height: 62px;
 }
 
-.coin-card:last-child {
+.coin-card:nth-child(4n) {
   border-right: none;
+}
+
+.coin-card:nth-child(n+5) {
+  border-bottom: none;
 }
 
 .coin-top {
@@ -438,27 +443,24 @@ html, body {
 .coin-sym {
   font-family: "Courier New", Consolas, monospace;
   font-weight: 700;
-  font-size: 0.84rem;
+  font-size: 0.86rem;
 }
 
 .fund-badge {
   background: #000000;
   color: #ffffff;
   font-family: "Courier New", Consolas, monospace;
-  font-size: 0.66rem;
+  font-size: 0.64rem;
   font-weight: 700;
   padding: 1px 4px;
+  line-height: 1.1;
 }
 
 .coin-price {
   font-family: "Courier New", Consolas, monospace;
   font-weight: 700;
-  font-size: 1.15rem;
-  line-height: 1.1;
-}
-
-.coin-card.compact .coin-price {
-  font-size: 0.98rem;
+  font-size: 1.08rem;
+  line-height: 1.15;
 }
 
 .coin-chg {
@@ -479,7 +481,7 @@ html, body {
 
 .vol-head {
   font-family: "Courier New", Consolas, monospace;
-  font-size: 0.76rem;
+  font-size: 0.78rem;
   font-weight: 700;
   margin-bottom: 5px;
   letter-spacing: 0.03em;
@@ -487,15 +489,24 @@ html, body {
 
 .vol-cols {
   display: flex;
-  gap: 14px;
+  gap: 0;
 }
 
 .vol-col {
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   min-width: 0;
+}
+
+.vol-col:first-child {
+  padding-right: 12px;
+  border-right: 1px solid #000000;
+}
+
+.vol-col:last-child {
+  padding-left: 12px;
 }
 
 .vol-item {
@@ -505,24 +516,46 @@ html, body {
   border-bottom: 1px dotted #000000;
   padding: 2px 0;
   font-family: "Courier New", Consolas, monospace;
-  font-size: 0.77rem;
+  font-size: 0.78rem;
   gap: 6px;
+}
+
+.vol-item:last-child {
+  border-bottom: none;
 }
 
 .vol-left {
   display: flex;
-  gap: 5px;
+  gap: 4px;
   font-weight: 700;
   white-space: nowrap;
 }
 
 .vol-rank {
-  min-width: 18px;
+  min-width: 20px;
 }
 
 .vol-right {
+  display: flex;
+  gap: 6px;
   white-space: nowrap;
   font-size: 0.74rem;
+}
+
+.vol-pct {
+  font-weight: 700;
+  min-width: 40px;
+  text-align: right;
+}
+
+.vol-chg {
+  min-width: 36px;
+  text-align: right;
+}
+
+.vol-usd {
+  min-width: 42px;
+  text-align: right;
 }
 
 /* НИЖНІ ДВІ КОЛОНКИ */
@@ -712,22 +745,34 @@ html, body {
     align-items: flex-start;
     text-align: left;
   }
-  .crypto-grid-3 {
-    grid-template-columns: repeat(3, 1fr);
-  }
-  .crypto-grid-4 {
+  .crypto-grid-8 {
     grid-template-columns: repeat(2, 1fr);
   }
-  .crypto-grid-4 .coin-card:nth-child(2) {
+  .crypto-grid-8 .coin-card:nth-child(4n) {
+    border-right: 1px solid #000000;
+  }
+  .crypto-grid-8 .coin-card:nth-child(2n) {
     border-right: none;
   }
-  .crypto-grid-4 .coin-card:nth-child(1),
-  .crypto-grid-4 .coin-card:nth-child(2) {
+  .crypto-grid-8 .coin-card:nth-child(n+5) {
     border-bottom: 1px solid #000000;
+  }
+  .crypto-grid-8 .coin-card:nth-child(n+7) {
+    border-bottom: none;
   }
   .vol-cols {
     flex-direction: column;
     gap: 0;
+  }
+  .vol-col:first-child {
+    padding-right: 0;
+    border-right: none;
+    border-bottom: 1px solid #000000;
+    padding-bottom: 3px;
+    margin-bottom: 3px;
+  }
+  .vol-col:last-child {
+    padding-left: 0;
   }
   .bottom-columns {
     grid-template-columns: 1fr;

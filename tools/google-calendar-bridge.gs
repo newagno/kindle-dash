@@ -105,12 +105,14 @@ function getAllBundled(channels) {
     keys.push('bus');
   }
 
-  var cachedVol = cache.get('binance_vol_top10');
+  var cachedVol = cache.get('binance_vol_top10_v2');
   if (cachedVol) {
     out.volatility = parseJsonSafe(cachedVol, null);
   } else {
     reqs.push({ url: 'https://fapi.binance.com/fapi/v1/ticker/24hr', muteHttpExceptions: true });
     keys.push('fapi');
+    reqs.push({ url: 'https://fapi.binance.com/fapi/v1/premiumIndex', muteHttpExceptions: true });
+    keys.push('prem');
   }
 
   for (var i = 0; i < channels.length; i++) {
@@ -126,6 +128,8 @@ function getAllBundled(channels) {
 
   if (reqs.length > 0) {
     var responses = [];
+    var fapiArr = null;
+    var fundMap = {};
     try {
       responses = UrlFetchApp.fetchAll(reqs);
     } catch (err) {
@@ -150,15 +154,27 @@ function getAllBundled(channels) {
           cache.put('bus_' + BUS_STOP_ID, JSON.stringify(busParsed), 45);
         }
       } else if (key === 'fapi') {
-        var volTop = extractVolatilityAndCoins(parseJsonSafe(body, []));
-        out.volatility = volTop;
-        cache.put('binance_vol_top10', JSON.stringify(volTop), 120);
+        fapiArr = parseJsonSafe(body, []);
+      } else if (key === 'prem') {
+        var premArr = parseJsonSafe(body, []);
+        if (Array.isArray(premArr)) {
+          for (var p = 0; p < premArr.length; p++) {
+            if (premArr[p] && premArr[p].symbol) {
+              fundMap[premArr[p].symbol] = Number(premArr[p].lastFundingRate);
+            }
+          }
+        }
       } else if (key.indexOf('tg:') === 0) {
         var chName = key.slice(3);
         var posts = extractTgPostsCompact(body, chName, 5);
         out.tg[chName] = posts;
         cache.put('tg_' + chName, JSON.stringify(posts), 180);
       }
+    }
+    if (fapiArr) {
+      var volTop = extractVolatilityAndCoins(fapiArr, fundMap);
+      out.volatility = volTop;
+      cache.put('binance_vol_top10_v2', JSON.stringify(volTop), 120);
     }
   }
 
@@ -174,12 +190,13 @@ function getAllBundled(channels) {
   return out;
 }
 
-function extractVolatilityAndCoins(arr) {
+function extractVolatilityAndCoins(arr, fundMap) {
   if (!Array.isArray(arr)) return { top10: [], coins: [] };
-  var watchlist = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'HYPEUSDT', 'ZECUSDT', 'LITUSDT', 'ANTUSDT'];
+  var watchlist = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'HYPEUSDT', 'ZECUSDT', 'LITUSDT', 'ANTUSDT'];
   var coins = [];
   var bySym = {};
   var vol = [];
+  var fm = fundMap || {};
 
   for (var i = 0; i < arr.length; i++) {
     var x = arr[i];
@@ -188,7 +205,7 @@ function extractVolatilityAndCoins(arr) {
     var qv = Number(x.quoteVolume || 0);
     var lo = Number(x.lowPrice || 0);
     var hi = Number(x.highPrice || 0);
-    if (x.symbol.slice(-4) === 'USDT' && qv >= 20000000 && lo > 0) {
+    if (x.symbol.slice(-4) === 'USDT' && qv >= 10000000 && lo > 0) {
       vol.push({
         symbol: x.symbol.slice(0, -4),
         volatilityPct: ((hi - lo) / lo) * 100,
@@ -208,7 +225,7 @@ function extractVolatilityAndCoins(arr) {
         symbol: sym.slice(0, -4),
         price: Number(row.lastPrice || 0),
         change24h: Number(row.priceChangePercent || 0),
-        fundingRate: null,
+        fundingRate: fm[sym] !== undefined ? fm[sym] : null,
       });
     }
   }

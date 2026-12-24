@@ -7,28 +7,31 @@ export const DEFAULT_SETTINGS = {
 const PREFIX = 'kindle_dash_v3_';
 
 function makeFallbackStore() {
-  const mem = new Map();
+  const mem = {};
   return {
-    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
-    setItem: (k, v) => mem.set(k, String(v)),
-    removeItem: (k) => mem.delete(k),
+    getItem(k) {
+      return Object.prototype.hasOwnProperty.call(mem, k) ? mem[k] : null;
+    },
+    setItem(k, v) {
+      mem[k] = String(v);
+    },
+    removeItem(k) {
+      delete mem[k];
+    },
   };
 }
 
 export function isValidAppsScriptUrl(raw) {
-  try {
-    const u = new URL(String(raw || '').trim());
-    return u.protocol === 'https:' && u.hostname === 'script.google.com' && u.pathname.startsWith('/macros/');
-  } catch {
-    return false;
-  }
+  const s = String(raw || '').trim();
+  return /^https:\/\/script\.google\.com\/macros\/[^\s]+$/i.test(s);
 }
 
 export function createStorage(rawStore) {
   let store = rawStore;
   if (!store) {
     try {
-      store = globalThis.localStorage || makeFallbackStore();
+      const root = typeof window !== 'undefined' ? window : globalThis;
+      store = root.localStorage || makeFallbackStore();
       store.setItem(`${PREFIX}probe`, '1');
       store.removeItem(`${PREFIX}probe`);
     } catch {
@@ -67,7 +70,7 @@ export function createStorage(rawStore) {
       const channels = Array.isArray(saved.tgChannels) && saved.tgChannels.length > 0
         ? saved.tgChannels
         : DEFAULT_SETTINGS.tgChannels;
-      const activeTg = channels.includes(saved.activeTg) ? saved.activeTg : channels[0];
+      const activeTg = channels.indexOf(saved.activeTg) !== -1 ? saved.activeTg : channels[0];
       return {
         ...DEFAULT_SETTINGS,
         ...saved,
@@ -79,16 +82,15 @@ export function createStorage(rawStore) {
       const cur = this.getSettings();
       const next = { ...cur, ...partial };
       if (partial.gcalUrl !== undefined) {
-        const trimmed = String(partial.gcalUrl || '').trim();
-        next.gcalUrl = trimmed;
+        next.gcalUrl = String(partial.gcalUrl || '').trim();
       }
       if (Array.isArray(partial.tgChannels)) {
         next.tgChannels = partial.tgChannels
           .map((c) => String(c).replace(/^@/, '').replace(/[^a-zA-Z0-9_]/g, '').trim())
           .filter(Boolean)
           .slice(0, 4);
-        if (next.tgChannels.length === 0) next.tgChannels = [...DEFAULT_SETTINGS.tgChannels];
-        if (!next.tgChannels.includes(next.activeTg)) next.activeTg = next.tgChannels[0];
+        if (next.tgChannels.length === 0) next.tgChannels = DEFAULT_SETTINGS.tgChannels.slice();
+        if (next.tgChannels.indexOf(next.activeTg) === -1) next.activeTg = next.tgChannels[0];
       }
       writeJson('settings', next);
       return next;

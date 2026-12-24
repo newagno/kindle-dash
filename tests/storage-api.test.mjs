@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { createStorage, isValidAppsScriptUrl, DEFAULT_SETTINGS } from '../js/storage.js';
 import { fetchViaCorsCascade, fetchCryptoPulse, extractFapiMetrics } from '../js/api.js';
 
@@ -97,4 +98,15 @@ test('fetchCryptoPulse falls back to CoinGecko if Binance is blocked', async () 
   assert.equal(res.btcDominance, 56.8);
   assert.equal(res.coins[0].symbol, 'BTC');
   assert.equal(res.coins.length, 6);
+});
+
+test('dist/bundle.js is pure ES5 with no modern syntax, no Intl, and no leaked secrets', () => {
+  const bundle = fs.readFileSync(new URL('../dist/bundle.js', import.meta.url), 'utf8');
+  assert.ok(bundle.length > 5000);
+  assert.equal(/\b(const|let|async)\b/.test(bundle), false);
+  assert.equal(/=>/.test(bundle), false);
+  assert.equal(/\bIntl\b/.test(bundle), false);
+  assert.equal(/\bURLSearchParams\b/.test(bundle), false);
+  assert.equal(/regenerator/i.test(bundle), false);
+  assert.equal(bundle.includes('2128506'), false);
 });

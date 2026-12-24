@@ -1,5 +1,63 @@
 const DAYS_UA = ['Нд', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
-const TZ = 'Europe/Bucharest';
+const MONTHS_UA = ['січ', 'лют', 'бер', 'кві', 'тра', 'чер', 'лип', 'сер', 'вер', 'жов', 'лис', 'гру'];
+
+function pad2(n) {
+  return n < 10 ? `0${n}` : String(n);
+}
+
+function lastSundayOfMonthUtcDay(year, monthIndexZeroBased) {
+  const lastDay = new Date(Date.UTC(year, monthIndexZeroBased + 1, 0));
+  return lastDay.getUTCDate() - lastDay.getUTCDay();
+}
+
+export function isBucharestDst(utcMs) {
+  const d = new Date(utcMs);
+  const year = d.getUTCFullYear();
+  const marchSun = lastSundayOfMonthUtcDay(year, 2);
+  const octSun = lastSundayOfMonthUtcDay(year, 9);
+  const startDst = Date.UTC(year, 2, marchSun, 1, 0, 0);
+  const endDst = Date.UTC(year, 9, octSun, 1, 0, 0);
+  return utcMs >= startDst && utcMs < endDst;
+}
+
+export function getBucharestParts(ms = Date.now()) {
+  const offsetHours = isBucharestDst(ms) ? 3 : 2;
+  const shifted = new Date(ms + offsetHours * 3600 * 1000);
+  const year = shifted.getUTCFullYear();
+  const month = shifted.getUTCMonth() + 1;
+  const day = shifted.getUTCDate();
+  const hour = shifted.getUTCHours();
+  const minute = shifted.getUTCMinutes();
+  const dow = shifted.getUTCDay();
+  return {
+    year,
+    month,
+    day,
+    hour,
+    minute,
+    dow,
+    ymd: `${year}${pad2(month)}${pad2(day)}`,
+    isoDate: `${year}-${pad2(month)}-${pad2(day)}`,
+    hhmm: `${pad2(hour)}:${pad2(minute)}`,
+    minutesOfDay: hour * 60 + minute,
+    dayNameUa: DAYS_UA[dow],
+    monthNameUa: MONTHS_UA[month - 1],
+  };
+}
+
+export function formatHmBucharest(ms) {
+  return getBucharestParts(ms).hhmm;
+}
+
+export function formatDayGroupUa(ms) {
+  const p = getBucharestParts(ms);
+  return `${p.dayNameUa}, ${pad2(p.day)} ${p.monthNameUa}`;
+}
+
+export function formatHeaderDateUa(ms) {
+  const p = getBucharestParts(ms);
+  return `${p.dayNameUa.toLowerCase()}, ${p.day} ${p.monthNameUa}.`;
+}
 
 const WX_BASE = {
   DZ: 'мряка',
@@ -37,13 +95,13 @@ function decodeWxToken(tok) {
   if (!tok || typeof tok !== 'string') return '';
   let s = tok;
   let prefix = '';
-  if (s.startsWith('VC')) {
+  if (s.indexOf('VC') === 0) {
     prefix = 'поблизу ';
     s = s.slice(2);
-  } else if (s.startsWith('-')) {
+  } else if (s.charAt(0) === '-') {
     prefix = 'слабк. ';
     s = s.slice(1);
-  } else if (s.startsWith('+')) {
+  } else if (s.charAt(0) === '+') {
     prefix = 'сильн. ';
     s = s.slice(1);
   }
@@ -65,7 +123,7 @@ export function wmoToIcon(code) {
 }
 
 export function degToCompassUa(deg) {
-  if (deg === null || deg === undefined || Number.isNaN(Number(deg))) return '';
+  if (deg === null || deg === undefined || isNaN(Number(deg))) return '';
   const dirs = ['Пн', 'ПнСх', 'Сх', 'ПдСх', 'Пд', 'ПдЗх', 'Зх', 'ПнЗх'];
   const idx = Math.round((((Number(deg) % 360) + 360) % 360) / 45) % 8;
   return dirs[idx];
@@ -73,9 +131,9 @@ export function degToCompassUa(deg) {
 
 function parseSignedMetarInt(token) {
   if (!token) return null;
-  const neg = token.startsWith('M');
+  const neg = token.charAt(0) === 'M';
   const val = parseInt(neg ? token.slice(1) : token, 10);
-  if (Number.isNaN(val)) return null;
+  if (isNaN(val)) return null;
   return neg ? -val : val;
 }
 
@@ -104,7 +162,10 @@ export function decodeMetar(rawMetar, nowMs = Date.now()) {
   const station = parts[0] || 'LROP';
 
   let ageMinutes = null;
-  const timeTok = parts.find((p) => /^\d{6}Z$/.test(p));
+  let timeTok = null;
+  for (let i = 0; i < parts.length; i += 1) {
+    if (/^\d{6}Z$/.test(parts[i])) { timeTok = parts[i]; break; }
+  }
   if (timeTok) {
     const day = parseInt(timeTok.slice(0, 2), 10);
     const hour = parseInt(timeTok.slice(2, 4), 10);
@@ -121,7 +182,10 @@ export function decodeMetar(rawMetar, nowMs = Date.now()) {
   let windDeg = 'штиль';
   let windKmh = 0;
   let gustKmh = 0;
-  const windTok = parts.find((p) => /^(VRB|\d{3})\d{2,3}(G\d{2,3})?(KT|MPS)$/.test(p));
+  let windTok = null;
+  for (let i = 0; i < parts.length; i += 1) {
+    if (/^(VRB|\d{3})\d{2,3}(G\d{2,3})?(KT|MPS)$/.test(parts[i])) { windTok = parts[i]; break; }
+  }
   if (windTok) {
     const m = windTok.match(/^(VRB|\d{3})(\d{2,3})(?:G(\d{2,3}))?(KT|MPS)$/);
     if (m) {
@@ -139,11 +203,12 @@ export function decodeMetar(rawMetar, nowMs = Date.now()) {
     }
   }
 
-  const isCavok = parts.includes('CAVOK');
+  const isCavok = parts.indexOf('CAVOK') !== -1;
   let visMeters = isCavok ? 10000 : null;
-  const visTok = parts.find((p, idx) => idx > 1 && /^\d{4}$/.test(p));
-  if (visTok && !isCavok) {
-    visMeters = parseInt(visTok, 10);
+  if (!isCavok) {
+    for (let i = 2; i < parts.length; i += 1) {
+      if (/^\d{4}$/.test(parts[i])) { visMeters = parseInt(parts[i], 10); break; }
+    }
   }
   const visText =
     visMeters === null
@@ -156,44 +221,47 @@ export function decodeMetar(rawMetar, nowMs = Date.now()) {
 
   let lowestCeilingFt = Infinity;
   const cloudLabels = [];
-  for (const p of parts) {
-    const cm = p.match(/^(FEW|SCT|BKN|OVC|VV)(\d{3})/);
+  const kindMap = { FEW: 'мало', SCT: 'розс.', BKN: 'значна', OVC: 'суцільна', VV: 'верт.' };
+  for (let i = 0; i < parts.length; i += 1) {
+    const cm = parts[i].match(/^(FEW|SCT|BKN|OVC|VV)(\d{3})/);
     if (cm) {
       const ft = parseInt(cm[2], 10) * 100;
       const meters = Math.round(ft * 0.3048);
-      if (['BKN', 'OVC', 'VV'].includes(cm[1]) && ft < lowestCeilingFt) {
+      if ((cm[1] === 'BKN' || cm[1] === 'OVC' || cm[1] === 'VV') && ft < lowestCeilingFt) {
         lowestCeilingFt = ft;
       }
-      const kindUa = { FEW: 'мало', SCT: 'розс.', BKN: 'значна', OVC: 'суцільна', VV: 'верт.' }[cm[1]];
-      cloudLabels.push(`${kindUa} ${meters}м`);
+      cloudLabels.push(`${kindMap[cm[1]]} ${meters}м`);
     }
   }
-  const cloudsText = isCavok || parts.includes('NSC') || parts.includes('CLR') || parts.includes('SKC')
+  const cloudsText = isCavok || parts.indexOf('NSC') !== -1 || parts.indexOf('CLR') !== -1 || parts.indexOf('SKC') !== -1
     ? 'ясно'
     : cloudLabels[0] || 'без нижн. хмар';
 
   const wxFound = [];
-  for (const p of parts) {
-    const dec = decodeWxToken(p);
+  for (let i = 0; i < parts.length; i += 1) {
+    const dec = decodeWxToken(parts[i]);
     if (dec) wxFound.push(dec);
   }
   const wxText = wxFound.join(', ');
 
   let tempC = null;
   let dewC = null;
-  const tdTok = parts.find((p) => /^M?\d{2}\/M?\d{2}$/.test(p));
-  if (tdTok) {
-    const [tStr, dStr] = tdTok.split('/');
-    tempC = parseSignedMetarInt(tStr);
-    dewC = parseSignedMetarInt(dStr);
+  for (let i = 0; i < parts.length; i += 1) {
+    if (/^M?\d{2}\/M?\d{2}$/.test(parts[i])) {
+      const pair = parts[i].split('/');
+      tempC = parseSignedMetarInt(pair[0]);
+      dewC = parseSignedMetarInt(pair[1]);
+      break;
+    }
   }
 
   let qnhHpa = null;
-  const qTok = parts.find((p) => /^Q\d{4}$/.test(p));
-  if (qTok) qnhHpa = parseInt(qTok.slice(1), 10);
+  for (let i = 0; i < parts.length; i += 1) {
+    if (/^Q\d{4}$/.test(parts[i])) { qnhHpa = parseInt(parts[i].slice(1), 10); break; }
+  }
 
   let flightCat = 'VFR';
-  const effVis = visMeters ?? 10000;
+  const effVis = visMeters === null ? 10000 : visMeters;
   if (effVis < 1600 || lowestCeilingFt < 500) {
     flightCat = 'LIFR';
   } else if (effVis < 4800 || lowestCeilingFt < 1000) {
@@ -239,16 +307,16 @@ export function formatSunAndDaylight(sunriseIso, sunsetIso) {
   const ss = String(sunsetIso || '').slice(11, 16) || '—';
   let durationText = '—';
   if (/^\d{2}:\d{2}$/.test(sr) && /^\d{2}:\d{2}$/.test(ss)) {
-    const [h1, m1] = sr.split(':').map(Number);
-    const [h2, m2] = ss.split(':').map(Number);
-    const diff = Math.max(0, h2 * 60 + m2 - (h1 * 60 + m1));
-    durationText = `${Math.floor(diff / 60)}г ${String(diff % 60).padStart(2, '0')}хв`;
+    const a = sr.split(':');
+    const b = ss.split(':');
+    const diff = Math.max(0, Number(b[0]) * 60 + Number(b[1]) - (Number(a[0]) * 60 + Number(a[1])));
+    durationText = `${Math.floor(diff / 60)}г ${pad2(diff % 60)}хв`;
   }
   return { sunrise: sr, sunset: ss, durationText };
 }
 
 export function describeAqi(eaqi, pm25, pm10, co) {
-  const aqi = Math.round(Number(eaqi ?? 0));
+  const aqi = Math.round(Number(eaqi === undefined || eaqi === null ? 0 : eaqi));
   let levelUa = 'ДОБРЕ';
   if (aqi > 100) levelUa = 'НЕБЕЗП.';
   else if (aqi > 80) levelUa = 'ПОГАНЕ';
@@ -256,17 +324,16 @@ export function describeAqi(eaqi, pm25, pm10, co) {
   else if (aqi > 40) levelUa = 'ПОМІРНЕ';
   else if (aqi > 20) levelUa = 'ПРИЙНЯТНЕ';
 
-  const pm25Num = Number(pm25 ?? 0);
-  const pm10Num = Number(pm10 ?? 0);
-  const coNum = Math.round(Number(co ?? 0));
+  const pm25Num = Number(pm25 === undefined || pm25 === null ? 0 : pm25);
+  const pm10Num = Number(pm10 === undefined || pm10 === null ? 0 : pm10);
+  const coNum = Math.round(Number(co === undefined || co === null ? 0 : co));
   const isWarning = aqi > 50 || pm25Num > 15;
   const summaryUa = `AQI ${aqi} ${levelUa} · PM2.5: ${pm25Num.toFixed(1)} · PM10: ${Math.round(pm10Num)} · CO: ${coNum} мкг/м3`;
   return { aqi, levelUa, isWarning, summaryUa };
 }
 
 export function getSeason(nowMs = Date.now()) {
-  const monthStr = new Intl.DateTimeFormat('en-US', { month: 'numeric', timeZone: TZ }).format(new Date(nowMs));
-  const m = Number(monthStr);
+  const m = getBucharestParts(nowMs).month;
   if (m === 12 || m === 1 || m === 2) return 'winter';
   if (m >= 3 && m <= 5) return 'spring';
   if (m >= 6 && m <= 8) return 'summer';
@@ -274,52 +341,60 @@ export function getSeason(nowMs = Date.now()) {
 }
 
 export function getHourlyWindowFromNow(hourly, nowMs = Date.now(), hoursAhead = 6) {
-  const times = hourly?.time || [];
+  const times = (hourly && hourly.time) || [];
   if (times.length === 0) {
     return { maxPrecipProb: null, precipSum: null, maxGustKmh: null, minFeelsC: null };
   }
-  const nowParts = new Intl.DateTimeFormat('en-CA', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    hour12: false,
-    timeZone: TZ,
-  }).formatToParts(new Date(nowMs));
-  const p = Object.fromEntries(nowParts.map((x) => [x.type, x.value]));
-  const hh = p.hour === '24' ? '00' : p.hour;
-  const curKey = `${p.year}-${p.month}-${p.day}T${hh}:00`;
+  const p = getBucharestParts(nowMs);
+  const curKey = `${p.isoDate}T${pad2(p.hour)}:00`;
 
-  let startIdx = times.findIndex((t) => t >= curKey);
+  let startIdx = -1;
+  for (let i = 0; i < times.length; i += 1) {
+    if (times[i] >= curKey) { startIdx = i; break; }
+  }
   if (startIdx === -1) startIdx = 0;
   const endIdx = Math.min(times.length, startIdx + hoursAhead);
 
-  const sliceNum = (arr) =>
-    Array.isArray(arr) ? arr.slice(startIdx, endIdx).map(Number).filter((n) => !Number.isNaN(n)) : [];
+  function sliceNum(arr) {
+    const res = [];
+    if (!Array.isArray(arr)) return res;
+    for (let i = startIdx; i < endIdx; i += 1) {
+      const n = Number(arr[i]);
+      if (!isNaN(n)) res.push(n);
+    }
+    return res;
+  }
 
   const probs = sliceNum(hourly.precipitation_probability);
   const sums = sliceNum(hourly.precipitation);
   const gusts = sliceNum(hourly.wind_gusts_10m);
   const feels = sliceNum(hourly.apparent_temperature);
 
+  let precipSum = null;
+  if (sums.length) {
+    precipSum = 0;
+    for (let i = 0; i < sums.length; i += 1) precipSum += sums[i];
+  }
+
   return {
-    maxPrecipProb: probs.length ? Math.max(...probs) : null,
-    precipSum: sums.length ? sums.reduce((a, b) => a + b, 0) : null,
-    maxGustKmh: gusts.length ? Math.max(...gusts) : null,
-    minFeelsC: feels.length ? Math.min(...feels) : null,
+    maxPrecipProb: probs.length ? Math.max.apply(null, probs) : null,
+    precipSum,
+    maxGustKmh: gusts.length ? Math.max.apply(null, gusts) : null,
+    minFeelsC: feels.length ? Math.min.apply(null, feels) : null,
   };
 }
 
-export function buildActionBanner({
-  feelsLikeC = 5,
-  next6hMaxPrecipProb = 0,
-  next6hPrecipSum = 0,
-  next6hMaxGustKmh = 0,
-  uvIndex = 0,
-  eaqi = 25,
-  pm25 = 5,
-  nowMs = Date.now(),
-}) {
+export function buildActionBanner(opts) {
+  const o = opts || {};
+  const feelsLikeC = o.feelsLikeC !== undefined ? o.feelsLikeC : 5;
+  const next6hMaxPrecipProb = o.next6hMaxPrecipProb || 0;
+  const next6hPrecipSum = o.next6hPrecipSum || 0;
+  const next6hMaxGustKmh = o.next6hMaxGustKmh || 0;
+  const uvIndex = o.uvIndex || 0;
+  const eaqi = o.eaqi !== undefined ? o.eaqi : 25;
+  const pm25 = o.pm25 !== undefined ? o.pm25 : 5;
+  const nowMs = o.nowMs !== undefined ? o.nowMs : Date.now();
+
   const hasRain = next6hMaxPrecipProb >= 45 || next6hPrecipSum >= 0.3;
   const hasStrongWind = next6hMaxGustKmh >= 35;
 
@@ -374,25 +449,30 @@ export function buildActionBanner({
 
 export function buildWeeklyForecast(daily) {
   if (!daily || !Array.isArray(daily.time)) return [];
-  return daily.time.slice(0, 7).map((dateIso, i) => {
-    const dt = new Date(`${dateIso}T12:00:00Z`);
+  const out = [];
+  const len = Math.min(7, daily.time.length);
+  for (let i = 0; i < len; i += 1) {
+    const dateIso = daily.time[i];
+    const parts = dateIso.split('-');
+    const dt = new Date(Date.UTC(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]), 12, 0, 0));
     const dayName = DAYS_UA[dt.getUTCDay()];
     const dayNum = dateIso.slice(8, 10);
-    return {
+    out.push({
       dateIso,
       dayLabelUa: i === 0 ? `Сьог ${dayNum}` : `${dayName} ${dayNum}`,
-      icon: wmoToIcon(daily.weather_code?.[i] ?? 2),
-      tMax: Math.round(Number(daily.temperature_2m_max?.[i] ?? 0)),
-      tMin: Math.round(Number(daily.temperature_2m_min?.[i] ?? 0)),
-      precipProb: Math.round(Number(daily.precipitation_probability_max?.[i] ?? 0)),
-      precipMm: Number(Number(daily.precipitation_sum?.[i] ?? 0).toFixed(1)),
-      windGustMax: Math.round(Number(daily.wind_gusts_10m_max?.[i] ?? 0)),
-    };
-  });
+      icon: wmoToIcon(daily.weather_code ? daily.weather_code[i] : 2),
+      tMax: Math.round(Number(daily.temperature_2m_max ? daily.temperature_2m_max[i] : 0)),
+      tMin: Math.round(Number(daily.temperature_2m_min ? daily.temperature_2m_min[i] : 0)),
+      precipProb: Math.round(Number(daily.precipitation_probability_max ? daily.precipitation_probability_max[i] : 0)),
+      precipMm: Number(Number(daily.precipitation_sum ? daily.precipitation_sum[i] : 0).toFixed(1)),
+      windGustMax: Math.round(Number(daily.wind_gusts_10m_max ? daily.wind_gusts_10m_max[i] : 0)),
+    });
+  }
+  return out;
 }
 
 export function evaluateFunding(rateDecimal) {
-  if (rateDecimal === null || rateDecimal === undefined || Number.isNaN(Number(rateDecimal))) {
+  if (rateDecimal === null || rateDecimal === undefined || isNaN(Number(rateDecimal))) {
     return { pctText: '—', isHot: false };
   }
   const pct = Number(rateDecimal) * 100;
@@ -402,7 +482,8 @@ export function evaluateFunding(rateDecimal) {
 }
 
 export function describeFearGreed(value) {
-  const v = Math.max(0, Math.min(100, Math.round(Number(value ?? 50))));
+  const raw = value === undefined || value === null ? 50 : value;
+  const v = Math.max(0, Math.min(100, Math.round(Number(raw))));
   let labelUa = 'НЕЙТРАЛЬНО';
   if (v <= 24) labelUa = 'ЕКСТР. СТРАХ';
   else if (v <= 44) labelUa = 'СТРАХ';
@@ -414,66 +495,36 @@ export function describeFearGreed(value) {
   return { value: v, labelUa, filledSegments, totalSegments };
 }
 
-function getLocalDateParts(ms) {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    weekday: 'short',
-    hour12: false,
-    timeZone: TZ,
-  }).formatToParts(new Date(ms));
-  const map = Object.fromEntries(parts.map((x) => [x.type, x.value]));
-  const hour = map.hour === '24' ? 0 : Number(map.hour);
-  const minute = Number(map.minute);
-  return {
-    ymd: `${map.year}${map.month}${map.day}`,
-    isoDate: `${map.year}-${map.month}-${map.day}`,
-    weekday: map.weekday,
-    minutesOfDay: hour * 60 + minute,
-  };
-}
-
-function scheduleKeyForDay(weekday, isoDate, holidayDates = []) {
-  if (Array.isArray(holidayDates) && holidayDates.includes(isoDate)) return 'sunday';
-  if (weekday === 'Sat') return 'saturday';
-  if (weekday === 'Sun') return 'sunday';
+function scheduleKeyForDay(dow, isoDate, holidayDates) {
+  if (Array.isArray(holidayDates) && holidayDates.indexOf(isoDate) !== -1) return 'sunday';
+  if (dow === 6) return 'saturday';
+  if (dow === 0) return 'sunday';
   return 'weekday';
 }
 
 function hhmmToMinutes(hhmm) {
-  const [h, m] = String(hhmm).split(':').map(Number);
-  return h * 60 + m;
-}
-
-function formatMinAsHHMM(ms) {
-  return new Intl.DateTimeFormat('uk-UA', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-    timeZone: TZ,
-  }).format(new Date(ms));
+  const p = String(hhmm).split(':');
+  return Number(p[0]) * 60 + Number(p[1]);
 }
 
 export function computeBus241Departures(timetable, liveSnap, nowMs = Date.now()) {
-  const loc = getLocalDateParts(nowMs);
-  const isStale = Boolean(timetable?.validTo && loc.ymd > String(timetable.validTo));
-  const schedules = timetable?.schedules || null;
-  const holidayDates = timetable?.holidayDates || [];
+  const loc = getBucharestParts(nowMs);
+  const isStale = Boolean(timetable && timetable.validTo && loc.ymd > String(timetable.validTo));
+  const schedules = (timetable && timetable.schedules) || null;
+  const holidayDates = (timetable && timetable.holidayDates) || [];
 
-  const todayKey = scheduleKeyForDay(loc.weekday, loc.isoDate, holidayDates);
-  const todayList = schedules?.[todayKey] || [];
+  const todayKey = scheduleKeyForDay(loc.dow, loc.isoDate, holidayDates);
+  const todayList = (schedules && schedules[todayKey]) || [];
   const lastToday = todayList.length ? todayList[todayList.length - 1] : null;
 
-  const tomorrowLoc = getLocalDateParts(nowMs + 24 * 3600 * 1000);
-  const tomorrowKey = scheduleKeyForDay(tomorrowLoc.weekday, tomorrowLoc.isoDate, holidayDates);
-  const tomorrowList = schedules?.[tomorrowKey] || [];
+  const tomorrowLoc = getBucharestParts(nowMs + 24 * 3600 * 1000);
+  const tomorrowKey = scheduleKeyForDay(tomorrowLoc.dow, tomorrowLoc.isoDate, holidayDates);
+  const tomorrowList = (schedules && schedules[tomorrowKey]) || [];
   const firstTomorrow = tomorrowList.length ? tomorrowList[0] : null;
 
   const departures = [];
-  for (const t of todayList) {
+  for (let i = 0; i < todayList.length; i += 1) {
+    const t = todayList[i];
     const minsLeft = hhmmToMinutes(t) - loc.minutesOfDay;
     if (minsLeft >= 0) {
       departures.push({ timeStr: t, minsLeft, isTomorrow: false, source: 'РОЗКЛ.' });
@@ -483,15 +534,15 @@ export function computeBus241Departures(timetable, liveSnap, nowMs = Date.now())
 
   let liveUsed = false;
   let liveInfo = null;
-  const arrivals = liveSnap?.data?.arrivals || [];
-  const baseMs = liveSnap?.savedAt || nowMs;
+  const arrivals = (liveSnap && liveSnap.data && liveSnap.data.arrivals) || [];
+  const baseMs = (liveSnap && liveSnap.savedAt) || nowMs;
   if (arrivals.length > 0 && nowMs - baseMs < 15 * 60 * 1000) {
     const firstLive = arrivals[0];
     const etaMs = baseMs + Number(firstLive.sec) * 1000;
     const minsLeft = Math.round((etaMs - nowMs) / 60000);
     if (minsLeft >= -1) {
       liveInfo = {
-        timeStr: formatMinAsHHMM(etaMs),
+        timeStr: formatHmBucharest(etaMs),
         minsLeft: Math.max(0, minsLeft),
         isTomorrow: false,
         source: firstLive.isTimetable ? 'РОЗКЛ.' : 'GPS',
@@ -510,7 +561,8 @@ export function computeBus241Departures(timetable, liveSnap, nowMs = Date.now())
 
   if (departures.length < 4 && tomorrowList.length > 0) {
     const minutesUntilMidnight = 24 * 60 - loc.minutesOfDay;
-    for (const t of tomorrowList) {
+    for (let i = 0; i < tomorrowList.length; i += 1) {
+      const t = tomorrowList[i];
       const minsLeft = minutesUntilMidnight + hhmmToMinutes(t);
       departures.push({ timeStr: t, minsLeft, isTomorrow: true, source: 'РОЗКЛ.' });
       if (departures.length >= 5) break;
@@ -527,6 +579,13 @@ export function computeBus241Departures(timetable, liveSnap, nowMs = Date.now())
   };
 }
 
+function safeFromCodePoint(cp) {
+  if (typeof String.fromCodePoint === 'function') {
+    try { return String.fromCodePoint(cp); } catch { /* fallback */ }
+  }
+  return cp <= 0xffff ? String.fromCharCode(cp) : '';
+}
+
 function stripHtmlToPlain(html) {
   return String(html || '')
     .replace(/<br\s*\/?>/gi, '\n')
@@ -535,8 +594,8 @@ function stripHtmlToPlain(html) {
     .replace(/&nbsp;/g, ' ')
     .replace(/&quot;/g, '"')
     .replace(/&#39;|&apos;/g, "'")
-    .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(Number(dec)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec) => safeFromCodePoint(Number(dec)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => safeFromCodePoint(parseInt(hex, 16)))
     .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
@@ -571,7 +630,8 @@ export function parseTelegramChannelHtml(htmlString, channelName, limit = 5) {
   const blocks = src.split(/class="tgme_widget_message_wrap[^"]*"/i).slice(1);
   const parsed = [];
 
-  for (const block of blocks) {
+  for (let i = 0; i < blocks.length; i += 1) {
+    const block = blocks[i];
     const idMatch = block.match(/data-post="([^"]+)"/i);
     const textPos = block.search(/<div[^>]*class="tgme_widget_message_text[^"]*"/i);
     if (textPos === -1) continue;
@@ -584,17 +644,9 @@ export function parseTelegramChannelHtml(htmlString, channelName, limit = 5) {
     const timestampIso = timeMatch ? timeMatch[1] : '';
     let timeLabel = timeMatch ? timeMatch[2].trim() : '';
     if (timestampIso) {
-      const dt = new Date(timestampIso);
-      if (!Number.isNaN(dt.getTime())) {
-        try {
-          timeLabel = new Intl.DateTimeFormat('uk-UA', {
-            hour: '2-digit',
-            minute: '2-digit',
-            timeZone: TZ,
-          }).format(dt);
-        } catch {
-          timeLabel = timestampIso.slice(11, 16);
-        }
+      const ts = Date.parse(timestampIso);
+      if (!isNaN(ts)) {
+        timeLabel = formatHmBucharest(ts);
       }
     }
 
@@ -618,7 +670,8 @@ export function parseIcsEvents(icsText, nowMs = Date.now(), daysAhead = 7) {
   const events = [];
   let cur = null;
 
-  for (const line of lines) {
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
     if (line === 'BEGIN:VEVENT') {
       cur = {};
     } else if (line === 'END:VEVENT' && cur) {
@@ -631,10 +684,10 @@ export function parseIcsEvents(icsText, nowMs = Date.now(), daysAhead = 7) {
       }
       cur = null;
     } else if (cur) {
-      if (line.startsWith('SUMMARY')) {
+      if (line.indexOf('SUMMARY') === 0) {
         const idx = line.indexOf(':');
         if (idx !== -1) cur.title = line.slice(idx + 1).replace(/\\,/g, ',').replace(/\\n/g, ' ').trim();
-      } else if (line.startsWith('DTSTART')) {
+      } else if (line.indexOf('DTSTART') === 0) {
         const idx = line.indexOf(':');
         const rawVal = idx !== -1 ? line.slice(idx + 1).trim() : '';
         if (/^\d{8}$/.test(rawVal)) {
@@ -650,14 +703,10 @@ export function parseIcsEvents(icsText, nowMs = Date.now(), daysAhead = 7) {
             cur.startMs = Date.parse(iso);
             cur.startIso = iso;
             cur.allDay = false;
-            cur.timeLabel = new Intl.DateTimeFormat('uk-UA', {
-              hour: '2-digit',
-              minute: '2-digit',
-              timeZone: TZ,
-            }).format(new Date(cur.startMs));
+            cur.timeLabel = formatHmBucharest(cur.startMs);
           }
         }
-      } else if (line.startsWith('DTEND')) {
+      } else if (line.indexOf('DTEND') === 0) {
         const idx = line.indexOf(':');
         const rawVal = idx !== -1 ? line.slice(idx + 1).trim() : '';
         if (/^\d{8}$/.test(rawVal)) {
@@ -671,13 +720,13 @@ export function parseIcsEvents(icsText, nowMs = Date.now(), daysAhead = 7) {
   }
 
   events.sort((a, b) => a.startMs - b.startMs);
-  return events.map(({ title, startIso, timeLabel, allDay, startMs, endMs }) => {
-    const dayGroup = new Intl.DateTimeFormat('uk-UA', {
-      weekday: 'short',
-      day: '2-digit',
-      month: 'short',
-      timeZone: TZ,
-    }).format(new Date(startMs));
-    return { title, startIso, timeLabel, dayGroup, allDay, startMs, endMs };
-  });
+  return events.map((ev) => ({
+    title: ev.title,
+    startIso: ev.startIso,
+    timeLabel: ev.timeLabel,
+    dayGroup: formatDayGroupUa(ev.startMs),
+    allDay: ev.allDay,
+    startMs: ev.startMs,
+    endMs: ev.endMs,
+  }));
 }

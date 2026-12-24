@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://api.open-meteo.com https://air-quality-api.open-meteo.com https://fapi.binance.com https://api.alternative.me https://api.coingecko.com https://script.google.com https://script.googleusercontent.com https://api.allorigins.win https://api.codetabs.com;">
   <title>E-Ink Термінал · Бухарест</title>
   <link rel="manifest" href="./manifest.json">
-  <link rel="stylesheet" href="./styles/eink.css">
+  <link rel="stylesheet" href="./styles/eink.css?v=8">
 </head>
 <body>
   <!-- 1-бітний SVG-спрайт погодних іконок (заміна емодзі, що дають квадрати на Kindle) -->
@@ -169,6 +169,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/app.js"></script>
+  <script defer src="./dist/bundle.js?v=8"></script>
 </body>
 </html>

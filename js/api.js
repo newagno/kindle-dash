@@ -3,19 +3,20 @@ import { parseTelegramChannelHtml, parseIcsEvents } from './advisor.js';
 const BUCHAREST = { lat: 44.4268, lon: 26.1025 };
 const LROP_RWY = { lat: 44.5711, lon: 26.0850 };
 
-export async function fetchWithTimeout(url, timeoutMs = 7000, fetchImpl = globalThis.fetch) {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+export async function fetchWithTimeout(url, timeoutMs = 5000, fetchImpl = globalThis.fetch) {
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
   try {
-    const res = await fetchImpl(url, { signal: ctrl.signal, cache: 'no-store' });
+    const opts = ctrl ? { signal: ctrl.signal, cache: 'no-store' } : { cache: 'no-store' };
+    const res = await fetchImpl(url, opts);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return res;
   } finally {
-    clearTimeout(timer);
+    if (timer) clearTimeout(timer);
   }
 }
 
-export async function fetchViaCorsCascade(targetUrl, fetchImpl = globalThis.fetch, timeoutMs = 7000) {
+export async function fetchViaCorsCascade(targetUrl, fetchImpl = globalThis.fetch, timeoutMs = 3500) {
   const enc = encodeURIComponent(targetUrl);
   const candidates = [
     { url: `https://api.allorigins.win/raw?url=${enc}`, unwrapJson: false },

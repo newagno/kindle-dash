@@ -1,5 +1,14 @@
 import { storage } from './storage.js';
-import { fetchAllDashboardData, fetchTelegramPosts } from './api.js';
+import {
+  fetchWeatherBucharest,
+  fetchAirQualityBucharest,
+  fetchMetarBucharest,
+  fetchCryptoPulse,
+  fetchCalendarAgenda,
+  fetchTelegramPosts,
+  fetchBus241DrumulBinelui,
+  fetchVolatilityTop10,
+} from './api.js';
 import {
   decodeMetar,
   degToCompassUa,
@@ -373,43 +382,40 @@ async function refreshAll() {
   const badge = el('syncStatus');
   badge.textContent = 'ОНОВЛЕННЯ…';
   const settings = storage.getSettings();
-  const res = await fetchAllDashboardData(settings);
-
   let okCount = 0;
-  if (res.weather.status === 'fulfilled') {
-    storage.setCache('weather', res.weather.value);
-    okCount += 1;
-  }
-  if (res.aqi.status === 'fulfilled') {
-    storage.setCache('aqi', res.aqi.value);
-    okCount += 1;
-  }
-  if (res.metar.status === 'fulfilled') {
-    storage.setCache('metar', res.metar.value);
-    okCount += 1;
-  }
-  if (res.crypto.status === 'fulfilled') {
-    storage.setCache('crypto', res.crypto.value);
-    okCount += 1;
-  }
-  if (res.calendar.status === 'fulfilled' && settings.gcalUrl) {
-    storage.setCache('calendar', res.calendar.value);
-    okCount += 1;
-  }
-  if (res.telegram.status === 'fulfilled') {
-    storage.setCache(`tg_${settings.activeTg}`, res.telegram.value);
-    okCount += 1;
-  }
-  if (res.bus?.status === 'fulfilled') {
-    storage.setCache('bus241', res.bus.value);
-    okCount += 1;
-  }
-  if (res.volatility?.status === 'fulfilled') {
-    storage.setCache('volatility', res.volatility.value);
-    okCount += 1;
+
+  const track = (promise, onOk) =>
+    promise
+      .then((val) => {
+        onOk(val);
+        okCount += 1;
+        updateSyncBadge(true);
+      })
+      .catch(() => {});
+
+  const tasks = [
+    track(fetchWeatherBucharest(), (v) => { storage.setCache('weather', v); renderWeatherAndAqi(); }),
+    track(fetchAirQualityBucharest(), (v) => { storage.setCache('aqi', v); renderWeatherAndAqi(); }),
+    track(fetchMetarBucharest(globalThis.fetch, settings.gcalUrl), (v) => { storage.setCache('metar', v); renderMetar(); }),
+    track(fetchBus241DrumulBinelui(globalThis.fetch, settings.gcalUrl), (v) => { storage.setCache('bus241', v); renderBus241(); }),
+    track(fetchCryptoPulse(), (v) => { storage.setCache('crypto', v); renderCrypto(); }),
+    track(fetchVolatilityTop10(), (v) => { storage.setCache('volatility', v); renderVolatility(); }),
+    track(fetchTelegramPosts(settings.activeTg, globalThis.fetch, settings.gcalUrl), (v) => {
+      storage.setCache(`tg_${settings.activeTg}`, v);
+      renderTelegram();
+    }),
+  ];
+
+  if (settings.gcalUrl) {
+    tasks.push(
+      track(fetchCalendarAgenda(settings.gcalUrl), (v) => {
+        storage.setCache('calendar', v);
+        renderAgendaAndTodos();
+      })
+    );
   }
 
-  renderAllFromCache();
+  await Promise.allSettled(tasks);
   updateSyncBadge(okCount > 0);
 }
 

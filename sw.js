@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kindle-eink-dash-v2';
+const CACHE_NAME = 'kindle-eink-dash-v3';
 const SHELL_ASSETS = [
   './',
   './index.html',

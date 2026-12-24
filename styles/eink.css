@@ -748,6 +748,17 @@ html, body {
   font-size: 0.8rem;
 }
 
+.diag-box {
+  margin-top: 6px;
+  padding: 6px 8px;
+  border: 1.5px solid #000000;
+  font-family: "Courier New", Consolas, monospace;
+  font-size: 0.74rem;
+  line-height: 1.35;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 /* АДАПТАЦІЯ ПІД ВУЗЬКИЙ ЕКРАН */
 @media (max-width: 640px) {
   .header-zone {

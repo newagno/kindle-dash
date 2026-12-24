@@ -30,8 +30,24 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 const el = (id) => document.getElementById(id);
 
 const lastKeys = new Map();
+const diagLog = [];
 let isRefreshing = false;
 let lastRefreshAt = 0;
+
+function recordDiag(label, status, ms) {
+  const sec = ms !== undefined ? ` ${(ms / 1000).toFixed(1)}s` : '';
+  diagLog.push(`${label}: ${status}${sec}`);
+  renderDiag();
+}
+
+function renderDiag() {
+  const box = el('diagBox');
+  if (!box) return;
+  const s = storage.getSettings();
+  const hasUrl = isValidAppsScriptUrl(s.gcalUrl);
+  const head = `Apps Script: ${hasUrl ? 'ПІДКЛЮЧЕНО' : 'НЕ ЗАДАНО (порожній URL)'}\nSW: ${'serviceWorker' in navigator ? 'є' : 'немає'} · ES-модулі: OK`;
+  box.textContent = diagLog.length > 0 ? `${head}\n${diagLog.join('\n')}` : head;
+}
 
 function shouldUpdate(key, signature) {
   if (lastKeys.get(key) === signature) return false;
@@ -527,6 +543,8 @@ async function refreshAll() {
   if (isRefreshing) return;
   isRefreshing = true;
   lastRefreshAt = Date.now();
+  diagLog.length = 0;
+  renderDiag();
   const badge = el('syncStatus');
   badge.textContent = 'ОНОВЛЕННЯ...';
   lastKeys.delete('sync');
@@ -534,40 +552,53 @@ async function refreshAll() {
   const settings = storage.getSettings();
   let okCount = 0;
 
-  const track = (promise, onOk, onErr) =>
-    promise
+  const track = (label, promise, onOk, onErr) => {
+    const t0 = Date.now();
+    return promise
       .then((val) => {
         onOk(val);
         okCount += 1;
+        recordDiag(label, 'OK', Date.now() - t0);
         updateSyncBadge(true);
       })
-      .catch(() => {
+      .catch((err) => {
+        const msg = err?.name === 'AbortError' ? 'TIMEOUT' : (err?.message || 'ERR');
+        recordDiag(label, msg.slice(0, 36), Date.now() - t0);
         if (onErr) onErr();
       });
+  };
 
   try {
     const tasks = [
-      track(fetchWeatherBucharest(), (v) => { storage.setCache('weather', v); renderWeatherAndAqi(); }),
-      track(fetchAirQualityBucharest(), (v) => { storage.setCache('aqi', v); renderWeatherAndAqi(); }),
+      track('Погода', fetchWeatherBucharest(), (v) => { storage.setCache('weather', v); renderWeatherAndAqi(); }),
+      track('AQI', fetchAirQualityBucharest(), (v) => { storage.setCache('aqi', v); renderWeatherAndAqi(); }),
     ];
 
     let usedBridge = false;
     if (isValidAppsScriptUrl(settings.gcalUrl)) {
+      const tBridge = Date.now();
       const bridgeTask = fetchAllViaBridge(settings.gcalUrl, settings.tgChannels)
         .then((bundle) => {
           if (bundle) {
             usedBridge = true;
             okCount += mergeBridgePayload(bundle, settings);
+            recordDiag('Міст mode=all', 'OK', Date.now() - tBridge);
             updateSyncBadge(true);
+          } else {
+            recordDiag('Міст mode=all', 'стара версія / пусто', Date.now() - tBridge);
           }
           return bundle;
         })
-        .catch(() => null);
+        .catch((err) => {
+          const msg = err?.name === 'AbortError' ? 'TIMEOUT' : (err?.message || 'ERR');
+          recordDiag('Міст mode=all', msg.slice(0, 36), Date.now() - tBridge);
+          return null;
+        });
 
       tasks.push(
         bridgeTask.then(async (bundle) => {
           if (bundle) {
-            await track(fetchSentimentOnly(), (s) => {
+            await track('F&G/BTC.D', fetchSentimentOnly(), (s) => {
               const prev = storage.getCache('crypto')?.data || {};
               storage.setCache('crypto', {
                 ...prev,
@@ -580,16 +611,16 @@ async function refreshAll() {
             return;
           }
           await Promise.allSettled([
-            track(fetchMetarBucharest(globalThis.fetch, settings.gcalUrl), (v) => { storage.setCache('metar', v); renderMetar(false); }, () => renderMetar(true)),
-            track(fetchBus241DrumulBinelui(globalThis.fetch, settings.gcalUrl), (v) => { storage.setCache('bus241_live', v); renderBus241(); }),
-            track(fetchCryptoPulse(), (v) => {
+            track('METAR', fetchMetarBucharest(globalThis.fetch, settings.gcalUrl), (v) => { storage.setCache('metar', v); renderMetar(false); }, () => renderMetar(true)),
+            track('Автобус 241', fetchBus241DrumulBinelui(globalThis.fetch, settings.gcalUrl), (v) => { storage.setCache('bus241_live', v); renderBus241(); }),
+            track('Крипта', fetchCryptoPulse(), (v) => {
               storage.setCache('crypto', v);
               if (Array.isArray(v.top10) && v.top10.length > 0) storage.setCache('volatility', v.top10);
               renderCrypto();
               renderVolatility();
             }),
-            track(fetchCalendarAgenda(settings.gcalUrl), (v) => { storage.setCache('calendar', v); renderCalendar(); }),
-            track(fetchTelegramPosts(settings.activeTg, globalThis.fetch, settings.gcalUrl), (v) => {
+            track('Календар', fetchCalendarAgenda(settings.gcalUrl), (v) => { storage.setCache('calendar', v); renderCalendar(); }),
+            track('Telegram', fetchTelegramPosts(settings.activeTg, globalThis.fetch, settings.gcalUrl), (v) => {
               storage.setCache(`tg_${settings.activeTg}`, v);
               renderTelegram();
             }),
@@ -598,15 +629,15 @@ async function refreshAll() {
       );
     } else {
       tasks.push(
-        track(fetchMetarBucharest(globalThis.fetch, ''), (v) => { storage.setCache('metar', v); renderMetar(false); }, () => renderMetar(true)),
-        track(fetchBus241DrumulBinelui(globalThis.fetch, ''), (v) => { storage.setCache('bus241_live', v); renderBus241(); }),
-        track(fetchCryptoPulse(), (v) => {
+        track('METAR', fetchMetarBucharest(globalThis.fetch, ''), (v) => { storage.setCache('metar', v); renderMetar(false); }, () => renderMetar(true)),
+        track('Автобус 241', fetchBus241DrumulBinelui(globalThis.fetch, ''), (v) => { storage.setCache('bus241_live', v); renderBus241(); }),
+        track('Крипта', fetchCryptoPulse(), (v) => {
           storage.setCache('crypto', v);
           if (Array.isArray(v.top10) && v.top10.length > 0) storage.setCache('volatility', v.top10);
           renderCrypto();
           renderVolatility();
         }),
-        track(fetchTelegramPosts(settings.activeTg, globalThis.fetch, ''), (v) => {
+        track('Telegram', fetchTelegramPosts(settings.activeTg, globalThis.fetch, ''), (v) => {
           storage.setCache(`tg_${settings.activeTg}`, v);
           renderTelegram();
         })
@@ -634,6 +665,7 @@ function wireEvents() {
     const s = storage.getSettings();
     el('inputTgChannels').value = s.tgChannels.join(', ');
     el('inputGcalUrl').value = s.gcalUrl || '';
+    renderDiag();
     el('settingsModal').classList.remove('hidden');
   });
 
@@ -686,7 +718,9 @@ function init() {
   }, 10 * 60 * 1000);
 
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    setTimeout(() => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }, 5000);
   }
 }
 
